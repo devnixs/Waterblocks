@@ -10,6 +10,7 @@ import type {
   CreateVaultRequest,
   UpdateVaultRequest,
   FrozenBalance,
+  TokenAllowance,
   CreateWalletRequest,
   AdminWallet,
   AdminAutoTransitionSettings,
@@ -200,6 +201,10 @@ export const adminApi = {
 
   async getFrozenBalances(id: string): Promise<AdminResponse<FrozenBalance[]>> {
     return fetchApi(`/admin/vaults/${id}/frozen`);
+  },
+
+  async getTokenAllowances(vaultId: string): Promise<AdminResponse<TokenAllowance[]>> {
+    return fetchApi(`/admin/smart-contracts/allowances?vaultAccountId=${encodeURIComponent(vaultId)}`);
   },
 
   async createWallet(vaultId: string, request: CreateWalletRequest): Promise<AdminResponse<AdminWallet>> {

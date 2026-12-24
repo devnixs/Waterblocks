@@ -4,6 +4,7 @@ import {
   useVaults,
   useCreateVault,
   useFrozenBalances,
+  useTokenAllowances,
   useCreateWallet,
   useAssets,
   useUpdateVault,
@@ -32,6 +33,7 @@ export default function VaultsPage() {
   const [vaultName, setVaultName] = useState('');
   const [walletAssetId, setWalletAssetId] = useState('');
   const frozenBalancesQuery = useFrozenBalances(selectedVault?.id ?? '');
+  const allowancesQuery = useTokenAllowances(selectedVault?.id ?? '');
   const createWallet = useCreateWallet(selectedVault?.id ?? '');
   const displayedVaults = (vaults || []).filter((vault) => (showArchived ? vault.isArchived : !vault.isArchived));
 
@@ -185,6 +187,9 @@ export default function VaultsPage() {
           frozenBalances={frozenBalancesQuery.data}
           frozenLoading={frozenBalancesQuery.isLoading}
           frozenError={frozenBalancesQuery.error}
+          allowances={allowancesQuery.data}
+          allowancesLoading={allowancesQuery.isLoading}
+          allowancesError={allowancesQuery.error}
         />
       )}
     </div>

@@ -1,5 +1,6 @@
-import type { AdminVault, Asset } from '../../types/admin';
+import type { AdminVault, Asset, TokenAllowance } from '../../types/admin';
 import { FrozenBalancesSection } from './FrozenBalancesSection';
+import { TokenAllowancesSection } from './TokenAllowancesSection';
 import { VaultInfoSection } from './VaultInfoSection';
 import { VaultRawJson } from './VaultRawJson';
 import { VaultWalletsSection } from './VaultWalletsSection';
@@ -21,6 +22,9 @@ type VaultDetailPanelProps = {
   frozenBalances?: { assetId: string; amount: string }[];
   frozenLoading: boolean;
   frozenError: unknown;
+  allowances?: TokenAllowance[];
+  allowancesLoading: boolean;
+  allowancesError: Error | null;
 };
 
 export function VaultDetailPanel({
@@ -40,6 +44,9 @@ export function VaultDetailPanel({
   frozenBalances,
   frozenLoading,
   frozenError,
+  allowances,
+  allowancesLoading,
+  allowancesError,
 }: VaultDetailPanelProps) {
   return (
     <div className="detail-panel">
@@ -90,6 +97,11 @@ export function VaultDetailPanel({
         balances={frozenBalances}
         isLoading={frozenLoading}
         error={frozenError}
+      />
+      <TokenAllowancesSection
+        allowances={allowances}
+        isLoading={allowancesLoading}
+        error={allowancesError}
       />
       <VaultRawJson vault={vault} />
     </div>

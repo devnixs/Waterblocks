@@ -304,6 +304,14 @@ export interface SmartContract {
 }
 
 /** One pool of the contract catalog that all workspaces share. */
+export interface TokenAllowance {
+  assetId: string;
+  spenderAddress: string;
+  contractName?: string;
+  amount: string;
+  isUnlimited: boolean;
+}
+
 export interface SmartContractPool {
   id: string;
   name: string;

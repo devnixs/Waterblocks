@@ -152,7 +152,7 @@ Waterblocks runs the EVM contract calls of a yield investment with no real chain
 
 Pools, contracts and functions are data. At startup, Waterblocks adds the rows of `Waterblocks.Api/all_smart_contracts.json` that the catalog does not have, and it never changes an existing row. To add a product, use **Add pool** and **Add contract** on the Contracts page, or `POST /admin/smart-contracts/pools` and `POST /admin/smart-contracts/contracts`. No code change is necessary. All workspaces use the same catalog, so a share price change applies to all users of the environment.
 
-`Redeem` on the Contracts page makes the calldata and creates the transaction for an operator. `GET /admin/smart-contracts/allowances?vaultAccountId={id}` lists the token allowances of a vault.
+`Redeem` on the Contracts page makes the calldata and creates the transaction for an operator. `GET /admin/smart-contracts/allowances?vaultAccountId={id}` lists the token allowances of a vault. The vault details on the Vaults page show the same list.
 
 ### Yield provider simulator
 Waterblocks also simulates the part of the Yield.xyz API that a yield service needs: the products, the balances, and the enter and exit actions with their unsigned transactions. In the yield service, set:

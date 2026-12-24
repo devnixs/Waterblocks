@@ -257,6 +257,19 @@ export function useFrozenBalances(vaultId: string) {
   });
 }
 
+export function useTokenAllowances(vaultId: string) {
+  const workspaceId = getWorkspaceId();
+  return useQuery({
+    queryKey: ['vault', workspaceId, vaultId, 'allowances'],
+    queryFn: async () => {
+      const response = await adminApi.getTokenAllowances(vaultId);
+      if (response.error) throw new Error(response.error.message);
+      return response.data || [];
+    },
+    enabled: !!vaultId && !!workspaceId,
+  });
+}
+
 // Assets
 export function useAssets() {
   return useQuery({

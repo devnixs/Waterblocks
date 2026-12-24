@@ -5,6 +5,7 @@ const userEmail = 'e2e@example.com';
 const vaultName = 'Yield vault';
 const usdcPool = 'STEAKUSDC_ETH_9L5X';
 const usdtYield = 'ethereum-usdt-steakusdt-0xbeef003c68896c7d2c3c60d363e8d71a49ab2bf9-4626-vault';
+const usdcToken = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
 const anyAddress = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed';
 
 type Contract = { id: string; name: string; address: string };
@@ -50,7 +51,7 @@ async function createVaultWithShares(request: APIRequestContext) {
       request, 'POST', '/admin/transactions', { assetId, destinationAddress: wallet.depositAddress, amount }, workspace.id,
     );
   }
-  return { workspaceId: workspace.id, vaultId: vault.id };
+  return { workspaceId: workspace.id, vaultId: vault.id, address: wallet.depositAddress };
 }
 
 async function completeTransaction(request: APIRequestContext, transactionId: string, workspaceId: string) {
@@ -331,6 +332,45 @@ test('adds a yield product with the ERC-4626 templates', async ({ page, request 
   } finally {
     await request.delete(`${apiUrl}/admin/yield-products/${encodeURIComponent(yieldId)}`);
   }
+});
+
+test('shows the token allowances of a vault', async ({ page, request }) => {
+  const { workspaceId, vaultId, address } = await createVaultWithShares(request);
+  const contract = (await getPool(request, usdcPool)).contracts[0];
+  const unknownSpender = uniqueAddress();
+  const approve = (spender: string, amount: string) => sendAdmin(
+    request,
+    'POST',
+    '/admin/transactions',
+    {
+      assetId: 'ETH',
+      operation: 'CONTRACT_CALL',
+      sourceAddress: address,
+      destinationAddress: usdcToken,
+      amount: '0',
+      contractCallData: `0x095ea7b3${spender.slice(2).toLowerCase().padStart(64, '0')}${amount.padStart(64, '0')}`,
+      initialState: 'COMPLETED',
+    },
+    workspaceId,
+  );
+
+  await openContracts(page, workspaceId);
+  await page.goto(`/vaults?vaultId=${vaultId}`);
+  const section = page.getByRole('region', { name: 'Token allowances' });
+  await expect(section.getByText('No token allowances')).toBeVisible();
+
+  // The panel stays open: the list must refresh without a reload.
+  await approve(contract.address, (25_500_001).toString(16));
+  const known = section.locator('tbody tr', { hasText: contract.name });
+  await expect(known).toContainText('USDC');
+  await expect(known).toContainText('25.500001');
+  await expect(known).toContainText(new RegExp(contract.address, 'i'));
+
+  await approve(unknownSpender, 'f'.repeat(64));
+  const unknown = section.locator('tbody tr', { hasText: 'Unknown contract' });
+  await expect(unknown).toContainText('Unlimited');
+  await expect(unknown).toContainText(new RegExp(unknownSpender, 'i'));
+  await expect(section.locator('tbody tr')).toHaveCount(2);
 });
 
 async function getApiKey(request: APIRequestContext, workspaceId: string) {

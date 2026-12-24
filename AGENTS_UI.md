@@ -87,3 +87,10 @@ Files touched:
 - `waterblocks-admin/src/pages/ContractsPage.tsx`
 - `waterblocks-admin/src/pages/contracts/YieldProductsSection.tsx`, `YieldProductDialog.tsx`, `YieldFaultDialog.tsx`, `RewardRateDialog.tsx`, `yieldProducts.ts`
 - `waterblocks-admin/src/api/adminClient.ts`, `waterblocks-admin/src/api/queries.ts`, `waterblocks-admin/src/types/admin.ts`
+
+Work summary (token allowances):
+- The vault detail panel lists the token allowances of the vault, read-only. The list refreshes with the `vaultsUpdated` realtime event.
+
+Files touched:
+- `waterblocks-admin/src/pages/vaults/TokenAllowancesSection.tsx`, `VaultDetailPanel.tsx`, `waterblocks-admin/src/pages/VaultsPage.tsx`
+- `waterblocks-admin/src/api/adminClient.ts`, `waterblocks-admin/src/api/queries.ts`, `waterblocks-admin/src/types/admin.ts`
