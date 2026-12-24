@@ -18,7 +18,7 @@ This index lists every spec file in this repository. Each entry shows its area, 
 - Area: `routing`
 - Owners: `frontend`
 - ID prefix: `RTE` (with `UI-TXN`, `UI-VAULT`, `UI-WS`, `UI-ASSET`, `UI-SHELL`)
-- Blurb: SPA route map (`/`, `/transactions`, `/vaults`, `/exchanges`, `/workspaces`, `/assets`), App shell behaviors (header, workspace selector, auto-transition toggle, realtime status, login gating, keyboard shortcuts), and the `SearchableVaultSelect` component.
+- Blurb: SPA route map (`/`, `/transactions`, `/vaults`, `/exchanges`, `/workspaces`, `/assets`, `/contracts`), App shell behaviors (header, workspace selector, auto-transition toggle, realtime status, login gating, keyboard shortcuts), and the `SearchableVaultSelect` component.
 
 ## Auth & Identity
 
@@ -36,7 +36,7 @@ This index lists every spec file in this repository. Each entry shows its area, 
 - Area: `core-workflows`
 - Owners: `backend`
 - ID prefix: `TXN`, `VAULT`, `ASSET`, `EXCH`, `ADM-ADDR`, `ADM-ASSET`, `ADM-EXCH`, `ADM-SET`, `ADM-TXN`, `ADM-VAULT`, `ADM-WS` (server side); `UI-TXN`, `UI-VAULT`, `UI-ASSET`, `UI-EXCH` (client side)
-- Blurb: All Fireblocks-compatible endpoints (assets, network fees, transactions, vault accounts/wallets/addresses, unspent inputs, exchange accounts, Off Exchange collateral); the Admin API surface (assets, settings, transactions including explicit state-transition endpoints, vaults, workspaces, exchange accounts); the transaction state machine and auto-transition background job; transaction/vault/asset/exchange UI forms, tables, headers, pagers, detail panels, and dialogs.
+- Blurb: All Fireblocks-compatible endpoints (assets, network fees, transactions, vault accounts/wallets/addresses, unspent inputs, exchange accounts, Off Exchange collateral, contract call requests); the Admin API surface (assets, settings, transactions including explicit state-transition endpoints, vaults, workspaces, exchange accounts); the transaction state machine and auto-transition background job; transaction/vault/asset/exchange UI forms, tables, headers, pagers, detail panels, and dialogs.
 
 ## Data & Persistence
 
@@ -45,7 +45,7 @@ This index lists every spec file in this repository. Each entry shows its area, 
 - Area: `data`
 - Owners: `backend`
 - ID prefix: `DATA` (with `DATA-MIG` for migrations)
-- Blurb: EF Core entities (Workspace, ApiKey, VaultAccount, Wallet, Address, Asset, Transaction, TransactionState, AdminSetting, ExchangeAccount, ExchangeAccountAsset, ExchangeMirrorEvent, IdempotencyRecord), seed data behavior, and the chronological migration history that establishes multi-tenancy, soft-delete/archive, fee config, blockchain types, identity attribution, and case sensitivity.
+- Blurb: EF Core entities (Workspace, ApiKey, VaultAccount, Wallet, Address, Asset, Transaction, TransactionState, AdminSetting, ExchangeAccount, ExchangeAccountAsset, ExchangeMirrorEvent, IdempotencyRecord, SmartContractPool, SmartContract, SmartContractFunction, TokenAllowance, YieldProduct, YieldProviderFault), seed data behavior, and the chronological migration history that establishes multi-tenancy, soft-delete/archive, fee config, blockchain types, identity attribution, and case sensitivity.
 
 ## Integrations
 
@@ -55,6 +55,24 @@ This index lists every spec file in this repository. Each entry shows its area, 
 - Owners: `backend`
 - ID prefix: `INT` (with `INT-WS` for SignalR realtime)
 - Blurb: The Fireblocks OpenAPI contract that the `/v1/*` surface mirrors, the exchange catalog with one generic exchange simulator client and the collateral mirror, plus the SignalR `/hubs/admin` realtime channel — workspace-group join/leave, `transactionUpserted`/`transactionsUpdated`/`vaultUpserted`/`vaultsUpdated` events, and the client-side `useRealtimeUpdates` reconnect/cache-invalidation hook.
+
+## Smart Contracts
+
+### specs/08-smart-contracts.spec.md
+
+- Area: `smart-contracts`
+- Owners: `backend`, `frontend`
+- ID prefix: `SC` (with `ADM-SC` for the Admin API and `UI-SC` for the Contracts page)
+- Blurb: Simulation of the EVM contract calls that yield investments need: the contract catalog (pools, contracts, functions, share price), token allowances, deposit and redeem execution with exact rounding, failed calls, network records, and the Admin API and Contracts page that manage the catalog.
+
+## Yield Provider
+
+### specs/09-yield-provider.spec.md
+
+- Area: `yield-provider`
+- Owners: `backend`, `frontend`
+- ID prefix: `YP` (with `ADM-YP` for the Admin API and `UI-YP` for the Contracts page)
+- Blurb: Simulation of the Yield.xyz Earn API on `/yield-provider/v1/*`: the product list with share prices, enter and exit actions that return unsigned transactions for the contracts of the catalog, balances, simulated faults, and the Admin API and screen that manage the products.
 
 ## Testing & QA
 

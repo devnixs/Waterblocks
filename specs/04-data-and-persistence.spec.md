@@ -27,10 +27,56 @@ depends_on:
 - [X] DATA-017: A transaction can store its exchange peer: `ExchangeAccountId`, `ExchangeAccountName`, `ExchangeType`, `CollateralDirection` (`ADD` or `REMOVE`), `RequiresExchangeApproval` and `ExchangeApprovedAt`. `VaultAccountId` is the source vault of an add and the destination vault of a removal.
 - [X] DATA-018: The `Exchange` entity is one row of the exchange catalog: `ExchangeType` (key), `Name`, optional `SimulatorBaseUrl`, `OneAccountPerWorkspace`, `CreatedAt` and `UpdatedAt`. An exchange with a simulator URL is connectable. The code names no exchange.
 - [X] DATA-019: The `ExchangeCurrency` entity stores the currency name of one Waterblocks asset at one exchange: `ExchangeType`, `AssetId` (together the key) and `Currency`. Deleting an exchange deletes its currencies.
+- [ ] DATA-021: The `SmartContractPool` entity stores one pool of `SC-001`: `Id`, `Name`, `UnderlyingAssetId`, `ShareAssetId`, `SharePrice` as decimal(36,18), `CreatedAt` and `UpdatedAt`.
+- [ ] DATA-022: The `SmartContract` entity stores one contract of `SC-002`: `Id`, `Name`, `NativeAssetId`, `Address` in lowercase, `PoolId`, `IsPaused`, `CreatedAt` and `UpdatedAt`. A unique index on `NativeAssetId` and `Address` prevents duplicates.
+- [ ] DATA-023: The `SmartContractFunction` entity stores one function of `SC-003`: `SmartContractId`, `Selector` in lowercase (together the key), `Signature`, `Action`, `AmountSource`, `AmountArgumentPath`, `AmountUnit`, `ReceiverArgumentPath` and `OwnerArgumentPath`. Deleting a contract deletes its functions.
+- [ ] DATA-024: The `TokenAllowance` entity stores one allowance: `VaultAccountId`, `AssetId` and `SpenderAddress` in lowercase (together the key), `Amount` in base units as numeric(78,0), and `UpdatedAt`. This type can store the maximum `uint256` value.
+- [ ] DATA-025: A transaction can store `ContractCallData` and its network records (`NetworkRecords`, a JSON column). Both are null for a `TRANSFER`.
+- [ ] DATA-028: The `YieldProduct` entity stores one product of the yield provider simulator (`YP-004`): `YieldId` (key), `PoolId`, `Network`, `ChainId`, `ProviderId`, `Type`, `Name`, `Description`, `LogoUrl`, `RewardRate`, `TvlUsd`, `EnterEnabled`, `ExitEnabled`, `IsListed`, `CreatedAt` and `UpdatedAt`. For each direction it also stores the contract, the calldata template, the step type and the list of execution contract addresses.
+- [ ] DATA-029: The `YieldProviderFault` entity stores one simulated fault of `YP-020`: `WorkspaceId` and `YieldId` (together the key), `Kind`, `DelaySeconds`, `RemainingCalls` (null has no limit) and `UpdatedAt`. Deleting a product deletes its faults.
 - [X] DATA-MIG-001: The one migration of the Off Exchange work, `AddOffExchangeCollateral`, creates the four Off Exchange tables, the `Exchanges` and `ExchangeCurrencies` catalog tables, their indexes and the transaction columns, with one `Up` and one `Down`. It does not change existing rows.
+- [ ] DATA-MIG-002: The migration `AddContractCallTransactions` adds the transaction columns of `DATA-025`. The migration `AddSmartContractCatalog` creates the four tables of `DATA-021` to `DATA-024` with their indexes. They do not change existing rows.
+- [ ] DATA-MIG-003: The migration `AddYieldProvider` creates the tables of `DATA-028` and `DATA-029`. It does not change existing rows.
 
 ## Seed Data
 
 - [X] DATA-010: At startup `SeedData.SeedDatabase` is called from `Program.cs`: it creates a DI scope, applies pending EF Core migrations (`db.Database.Migrate()`), invokes `SeedHelpers.SeedWorkspaces` (idempotent default-workspace + admin api-key bootstrap), then loads the asset catalogue from `all_assets.json` next to the binary (warns and continues if the file is missing). Source: `Waterblocks.Api/Infrastructure/SeedData.cs:7-26`. Confidence: high.
 - [X] DATA-011: Asset seeding deserialises `all_assets.json` into `AssetSeed` records (`Description`/`Name`/`Code`/`Symbol`/`API_ID`/`Decimals`/`Type`/`BlockchainType`/`ContractAddress`/`NativeAsset`/`BaseFee`/`FuelAssetId`/`IsCaseSensitive`); picks the asset symbol as `Symbol ?? API_ID ?? Code` (skipping rows where symbol is missing or `N/A`), de-dupes against existing `Symbol`/`AssetId` (case-insensitive), parses `BlockchainType` enum (defaults to `AccountBased`), and inserts `Asset` rows with `IsActive=true`, `CreatedAt=UtcNow`, defaulting `BaseFee` to 0. Case-sensitivity is inferred when not supplied: `false` if `ContractAddress` starts with `0x` or `NativeAsset` is one of `ETH`/`MATIC_POLYGON`/`BNB_BSC`/`AVAX_C`/`BASECHAIN_ETH` (EVM family), else `true`. `FireblocksAssetSeed` is a separate DTO (Id/Name/Type/ContractAddress/Decimals/NativeAsset) reserved for the Fireblocks supported-assets seed shape but not used by the active seeder. Source: `Waterblocks.Api/Infrastructure/SeedData.cs:27-117`, `Waterblocks.Api/Infrastructure/AssetSeed.cs:1-22`, `Waterblocks.Api/Infrastructure/FireblocksAssetSeed.cs:1-12`. Confidence: high.
 - [X] DATA-020: At startup, after the assets, exchange seeding adds the exchanges of `Waterblocks.Api/all_exchanges.json` that the catalog does not have, with their rule and currencies. It never changes an existing exchange, and it skips a currency of an unknown asset. Then each `EXCHANGE_SIMULATORS__<EXCHANGE_TYPE>__BASE_URL` fills the simulator URL of its exchange when that URL is empty.
+- [ ] DATA-026: At startup, after the assets, contract seeding adds the pools, contracts and functions of `Waterblocks.Api/all_smart_contracts.json` that the catalog does not have. It finds a pool by its share asset, and a contract by its native asset and address. It never changes an existing row, so a share price that a tester changed stays after a restart. It skips a pool with an unknown asset and writes a warning. The file has these rows:
+
+  | Pool | Underlying asset | Share asset | Share price | Contract address |
+  | --- | --- | --- | --- | --- |
+  | USDC Prime | `USDC` | `STEAKUSDC_ETH_9L5X` | 1.031307 | `0xbeef088055857739C12CD3765F20b7679Def0f51` |
+  | USDT Prime | `USDT_ERC20` | `STEAKUSDT_ETH_R95O` | 1.025298 | `0xbeef003C68896c7D2c3c60d363e8d71a49Ab2bf9` |
+  | ETH liquid staking | `ETH` | `RETH` | 1.1713670378693095 | `0x16D5A408e807db8eF7c578279BEeEe6b228f1c1C` (router), `0xae78736Cd615f374D3085123A210448E74Fc6393` (share token) and `0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE` (swap aggregator) |
+
+  | Contract | Function | Selector | Action | Amount | Unit | Receiver | Owner |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | USDC Prime, USDT Prime | `deposit(uint256,address)` | `0x6e553f65` | `DEPOSIT` | argument 0 | `ASSET` | argument 1 | none |
+  | USDC Prime, USDT Prime | `mint(uint256,address)` | `0x94bf804d` | `DEPOSIT` | argument 0 | `SHARE` | argument 1 | none |
+  | USDC Prime, USDT Prime | `withdraw(uint256,address,address)` | `0xb460af94` | `REDEEM` | argument 0 | `ASSET` | argument 1 | argument 2 |
+  | USDC Prime, USDT Prime | `redeem(uint256,address,address)` | `0xba087652` | `REDEEM` | argument 0 | `SHARE` | argument 1 | argument 2 |
+  | ETH router | `swapTo(uint256,uint256,uint256,uint256)` | `0x55362f4d` | `DEPOSIT` | `VALUE` | `ASSET` | none | none |
+  | ETH swap aggregator | `swapTokensSingleV3ERC20ToNative(bytes32,string,string,address,uint256,(address,address,address,address,uint256,bytes,bool))` | `0x733214a3` | `REDEEM` | argument 5.4 | `SHARE` | argument 3 | none |
+  | ETH share token | `burn(uint256)` | `0x42966c68` | `REDEEM` | argument 0 | `SHARE` | none | none |
+
+- [ ] DATA-027: `all_assets.json` has the share tokens `STEAKUSDC_ETH_9L5X`, `STEAKUSDT_ETH_R95O` and `RETH`. Each one has type `ERC20`, 18 decimals, native asset `ETH`, fee asset `ETH`, and the contract address of its share token from `DATA-026`. The current asset seeding adds them to an existing database at the next startup.
+- [ ] DATA-030: At startup, after the contract seeding, product seeding adds the products of `Waterblocks.Api/all_yield_products.json` that the catalog does not have. It never changes an existing product. It skips a product with an unknown pool or contract, and writes a warning. The file has these rows, on network `ethereum` with chain id `1`:
+
+  | Yield id | Pool | Reward rate (APY) |
+  | --- | --- | --- |
+  | `ethereum-usdc-steakusdc-0xbeef088055857739c12cd3765f20b7679def0f51-4626-vault` | USDC Prime | 0.043013403072318025 |
+  | `ethereum-usdt-steakusdt-0xbeef003c68896c7d2c3c60d363e8d71a49ab2bf9-4626-vault` | USDT Prime | 0.02502308601726791 |
+  | `ethereum-eth-reth-staking` | ETH liquid staking | 0.0219 |
+
+  In this table, `<n>` is a 32-byte word with the hexadecimal value `n`, and `{name}` is a placeholder of `YP-013`. The spaces are only for the reader.
+
+  | Product and direction | Contract | Step type | Calldata template |
+  | --- | --- | --- | --- |
+  | USDC Prime and USDT Prime, enter | vault | `SUPPLY` | `0x6e553f65 {assets} {account}` |
+  | USDC Prime and USDT Prime, exit | vault | `WITHDRAW` | `0xb460af94 {assets} {account} {account}` |
+  | ETH liquid staking, enter | router | `STAKE` | `0x55362f4d <0> <2710> {minShares} {shares}` |
+  | ETH liquid staking, exit | swap aggregator | `SWAP` | `0x733214a3 <0> <c0> <e0> {account} {minAssets} <100> <0> <0> <router> <router> <share token> <0> {shares} <e0> <1> <0>` |
+
+  The execution contracts of a vault product are the vault, for enter and for exit. The ETH product has the router for enter. For exit it has the share token, the swap aggregator and `0x89c6340B1a1f4b25D36cd8B063D49045caF3f818`.
