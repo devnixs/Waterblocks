@@ -1553,6 +1553,12 @@ paths:
             '*/*':
               schema:
                 $ref: '#/components/schemas/TransactionResponse'
+        '404':
+          description: No transaction has this external ID. The code is 1439
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
   '/transactions/{txId}/set_confirmation_threshold':
@@ -2799,6 +2805,9 @@ components:
         subStatus:
           $ref: '#/components/schemas/TransactionSubStatus'
           nullable: true
+        errorDescription:
+          type: string
+          description: The reason of a CONTRACT_CALL with sub-status SMART_CONTRACT_EXECUTION_FAILED
         destinationAddress:
           type: string
         sourceAddress:
@@ -2843,7 +2852,10 @@ components:
             $ref: '#/components/schemas/SignedMessage'
         extraParameters:
           type: object
-          properties: {}
+          properties:
+            contractCallData:
+              type: string
+              description: The calldata of a CONTRACT_CALL, as the client sent it. Other operations do not have it
         externalTxId:
           type: string
         replacedTxHash:
@@ -2883,9 +2895,13 @@ components:
       type: object
       properties:
         source:
-          $ref: '#/components/schemas/TransferPeerPathResponse'
+          description: The vault account, or a peer of type CONTRACT with an empty id
+          allOf:
+            - $ref: '#/components/schemas/TransferPeerPathResponse'
         destination:
-          $ref: '#/components/schemas/TransferPeerPathResponse'
+          description: The vault account, or a peer of type CONTRACT with an empty id
+          allOf:
+            - $ref: '#/components/schemas/TransferPeerPathResponse'
         txHash:
           type: string
         networkFee:
@@ -3109,7 +3125,13 @@ components:
             - type: string
         extraParameters:
           type: object
-          properties: {}
+          properties:
+            contractCallData:
+              type: string
+              description: >-
+                Mandatory for operation CONTRACT_CALL: the calldata as 0x and hexadecimal characters, 4 to 16384 bytes.
+                The destination is the contract as ONE_TIME_ADDRESS, assetId is the native asset of an EVM chain, and
+                amount is the native value that the call sends (0 or more)
         operation:
           $ref: '#/components/schemas/TransactionOperation'
         customerRefId:
@@ -3301,6 +3323,8 @@ components:
         - 'ACTUAL_FEE_TOO_HIGH' - Chosen fee is below current price
 
         - 'INVALID_CONTRACT_CALL_DATA' - Transaction data was not encoded properly
+
+        - 'SMART_CONTRACT_EXECUTION_FAILED' - The contract call reverted. errorDescription has the reason
 
         - 'INVALID_NONCE_TOO_LOW' - Illegal nonce
 

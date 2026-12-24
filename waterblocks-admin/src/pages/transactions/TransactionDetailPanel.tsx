@@ -1,4 +1,5 @@
 import type { AdminTransaction } from '../../types/admin';
+import { ContractCallSection } from './ContractCallSection';
 
 type TransactionDetailPanelProps = {
   transaction: AdminTransaction;
@@ -68,6 +69,8 @@ export function TransactionDetailPanel({
           )}
         </div>
       </div>
+
+      {transaction.operation === 'CONTRACT_CALL' && <ContractCallSection transaction={transaction} />}
 
       <div className="mb-8">
         <h3 className="text-sm uppercase tracking-wider text-muted font-bold mb-4">Fees</h3>

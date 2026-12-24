@@ -87,6 +87,17 @@ public class Asset
     public string GetFeeAssetId() => FeeAssetId ?? NativeAsset ?? AssetId;
 
     /// <summary>
+    /// Returns the native asset of the chain of this asset.
+    /// </summary>
+    public string GetNativeAssetId() => NativeAsset ?? AssetId;
+
+    /// <summary>
+    /// Returns true if this is the native asset of an EVM chain. EVM addresses are the account addresses that ignore case.
+    /// </summary>
+    public bool IsEvmNativeAsset() =>
+        GetNativeAssetId() == AssetId && BlockchainType == BlockchainType.AccountBased && !IsCaseSensitive;
+
+    /// <summary>
     /// Returns true if fees for this asset are paid in a different asset.
     /// </summary>
     public bool HasSeparateFeeAsset() => GetFeeAssetId() != AssetId;

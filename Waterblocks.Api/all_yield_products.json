@@ -1,0 +1,91 @@
+[
+  {
+    "shareAssetId": "STEAKUSDC_ETH_9L5X",
+    "enterContractAddress": "0xbeef088055857739C12CD3765F20b7679Def0f51",
+    "exitContractAddress": "0xbeef088055857739C12CD3765F20b7679Def0f51",
+    "product": {
+      "yieldId": "ethereum-usdc-steakusdc-0xbeef088055857739c12cd3765f20b7679def0f51-4626-vault",
+      "network": "ethereum",
+      "chainId": "1",
+      "providerId": "morpho",
+      "type": "vault",
+      "name": "Steakhouse Prime USDC",
+      "description": "Deposit USDC into the vault and hold a share token. The share price increases with the yield.",
+      "rewardRate": "0.043013403072318025",
+      "enter": {
+        "stepType": "SUPPLY",
+        "calldataTemplate": "0x6e553f65{assets}{account}",
+        "executionContracts": [
+          "0xbeef088055857739C12CD3765F20b7679Def0f51"
+        ]
+      },
+      "exit": {
+        "stepType": "WITHDRAW",
+        "calldataTemplate": "0xb460af94{assets}{account}{account}",
+        "executionContracts": [
+          "0xbeef088055857739C12CD3765F20b7679Def0f51"
+        ]
+      }
+    }
+  },
+  {
+    "shareAssetId": "STEAKUSDT_ETH_R95O",
+    "enterContractAddress": "0xbeef003C68896c7D2c3c60d363e8d71a49Ab2bf9",
+    "exitContractAddress": "0xbeef003C68896c7D2c3c60d363e8d71a49Ab2bf9",
+    "product": {
+      "yieldId": "ethereum-usdt-steakusdt-0xbeef003c68896c7d2c3c60d363e8d71a49ab2bf9-4626-vault",
+      "network": "ethereum",
+      "chainId": "1",
+      "providerId": "morpho",
+      "type": "vault",
+      "name": "Steakhouse Prime USDT",
+      "description": "Deposit USDT into the vault and hold a share token. The share price increases with the yield.",
+      "rewardRate": "0.02502308601726791",
+      "enter": {
+        "stepType": "SUPPLY",
+        "calldataTemplate": "0x6e553f65{assets}{account}",
+        "executionContracts": [
+          "0xbeef003C68896c7D2c3c60d363e8d71a49Ab2bf9"
+        ]
+      },
+      "exit": {
+        "stepType": "WITHDRAW",
+        "calldataTemplate": "0xb460af94{assets}{account}{account}",
+        "executionContracts": [
+          "0xbeef003C68896c7D2c3c60d363e8d71a49Ab2bf9"
+        ]
+      }
+    }
+  },
+  {
+    "shareAssetId": "RETH",
+    "enterContractAddress": "0x16D5A408e807db8eF7c578279BEeEe6b228f1c1C",
+    "exitContractAddress": "0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE",
+    "product": {
+      "yieldId": "ethereum-eth-reth-staking",
+      "network": "ethereum",
+      "chainId": "1",
+      "providerId": "rocket-pool",
+      "type": "liquid_staking",
+      "name": "Rocket Pool ETH",
+      "description": "Swap ETH for the liquid staking token rETH. The share price increases with the staking rewards.",
+      "rewardRate": "0.0219",
+      "enter": {
+        "stepType": "STAKE",
+        "calldataTemplate": "0x55362f4d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002710{minShares}{shares}",
+        "executionContracts": [
+          "0x16D5A408e807db8eF7c578279BEeEe6b228f1c1C"
+        ]
+      },
+      "exit": {
+        "stepType": "SWAP",
+        "calldataTemplate": "0x733214a3000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c000000000000000000000000000000000000000000000000000000000000000e0{account}{minAssets}00000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000016d5a408e807db8ef7c578279beeee6b228f1c1c00000000000000000000000016d5a408e807db8ef7c578279beeee6b228f1c1c000000000000000000000000ae78736cd615f374d3085123a210448e74fc63930000000000000000000000000000000000000000000000000000000000000000{shares}00000000000000000000000000000000000000000000000000000000000000e000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000",
+        "executionContracts": [
+          "0xae78736Cd615f374D3085123A210448E74Fc6393",
+          "0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE",
+          "0x89c6340B1a1f4b25D36cd8B063D49045caF3f818"
+        ]
+      }
+    }
+  }
+]

@@ -5,6 +5,7 @@ using Waterblocks.Api.Dtos.Fireblocks;
 using Waterblocks.Api.Infrastructure;
 using Waterblocks.Api.Infrastructure.Db;
 using Waterblocks.Api.Models;
+using Waterblocks.Api.Services.SmartContracts;
 
 namespace Waterblocks.Api.Services;
 
@@ -271,7 +272,7 @@ public sealed class TransactionViewService : ITransactionViewService
         var netAmount = transaction.Amount - transaction.ServiceFee;
         var netAmountStr = netAmount.ToString("G29", CultureInfo.InvariantCulture);
         var sourceOwnership = ResolveOwnership(addressLookup, transaction.AssetId, transaction.SourceAddress);
-        var destinationOwnership = ResolveOwnership(addressLookup, transaction.AssetId, transaction.DestinationAddress);
+        var destinationOwnership = ResolveDestinationOwnership(addressLookup, transaction);
         var sourceType = transaction.IsSourceAddressUnavailable
             ? TransferPeerType.UNKNOWN
             : sourceOwnership != null
@@ -328,6 +329,10 @@ public sealed class TransactionViewService : ITransactionViewService
             TxHash = transaction.Hash ?? string.Empty,
             Tag = transaction.DestinationTag ?? string.Empty,
             SubStatus = transaction.SubStatus,
+            ErrorDescription = transaction.IsContractCall &&
+                transaction.SubStatus == ContractCallRules.ExecutionFailedSubStatus
+                    ? transaction.FailureReason
+                    : null,
             DestinationAddress = transaction.DestinationAddress ?? string.Empty,
             SourceAddress = transaction.SourceAddress ?? string.Empty,
             DestinationAddressDescription = destinationOwnership?.AddressDescription ?? string.Empty,
@@ -340,7 +345,7 @@ public sealed class TransactionViewService : ITransactionViewService
             ExchangeTxId = string.Empty,
             FeeCurrency = transaction.FeeCurrency ?? transaction.AssetId ?? string.Empty,
             Operation = transaction.Operation ?? "TRANSFER",
-            NetworkRecords = new List<NetworkRecordDto>(),
+            NetworkRecords = MapNetworkRecords(transaction),
             AmlScreeningResult = new AmlScreeningResultDto
             {
                 Provider = string.Empty,
@@ -349,7 +354,9 @@ public sealed class TransactionViewService : ITransactionViewService
             CustomerRefId = transaction.CustomerRefId ?? string.Empty,
             NumOfConfirmations = transaction.Confirmations,
             SignedMessages = new List<SignedMessageDto>(),
-            ExtraParameters = new Dictionary<string, object>(),
+            ExtraParameters = transaction.ContractCallData == null
+                ? new Dictionary<string, object>()
+                : new Dictionary<string, object> { ["contractCallData"] = transaction.ContractCallData },
             ExternalTxId = transaction.ExternalTxId ?? string.Empty,
             ReplacedTxHash = transaction.ReplacedByTxId != null ? transaction.Hash ?? string.Empty : string.Empty,
             Destinations = new List<TransactionResponseDestinationDto>(),
@@ -388,7 +395,7 @@ public sealed class TransactionViewService : ITransactionViewService
         string? workspaceId)
     {
         var sourceOwnership = ResolveOwnership(addressLookup, transaction.AssetId, transaction.SourceAddress);
-        var destinationOwnership = ResolveOwnership(addressLookup, transaction.AssetId, transaction.DestinationAddress);
+        var destinationOwnership = ResolveDestinationOwnership(addressLookup, transaction);
         var sourceType = sourceOwnership != null ? AdminTransactionPartyType.INTERNAL : AdminTransactionPartyType.EXTERNAL;
         var destinationType = destinationOwnership != null ? AdminTransactionPartyType.INTERNAL : AdminTransactionPartyType.EXTERNAL;
 
@@ -427,7 +434,56 @@ public sealed class TransactionViewService : ITransactionViewService
             ExchangeAccountId = transaction.ExchangeAccountId,
             ExchangeAccountName = transaction.ExchangeAccountName,
             CollateralDirection = transaction.CollateralDirection?.ToString(),
+            Operation = transaction.Operation ?? "TRANSFER",
+            ContractCallData = transaction.ContractCallData,
+            NetworkRecords = MapNetworkRecords(transaction),
         };
+    }
+
+    /// <summary>
+    /// The destination of a contract call is a contract, also when a vault has the same address.
+    /// </summary>
+    private AddressOwnership? ResolveDestinationOwnership(
+        IReadOnlyDictionary<string, AddressOwnership> addressLookup,
+        Transaction transaction)
+    {
+        return transaction.IsContractCall
+            ? null
+            : ResolveOwnership(addressLookup, transaction.AssetId, transaction.DestinationAddress);
+    }
+
+    private static List<NetworkRecordDto> MapNetworkRecords(Transaction transaction)
+    {
+        return (transaction.NetworkRecords ?? [])
+            .Select(record =>
+            {
+                var vault = new TransferPeerPathResponseDto
+                {
+                    Type = TransferPeerType.VAULT_ACCOUNT,
+                    Id = record.VaultAccountId,
+                    Name = record.VaultAccountName,
+                };
+                var contract = new TransferPeerPathResponseDto
+                {
+                    Type = TransferPeerType.CONTRACT,
+                    Id = string.Empty,
+                    Name = string.Empty,
+                };
+                return new NetworkRecordDto
+                {
+                    Source = record.IsSent ? vault : contract,
+                    Destination = record.IsSent ? contract : vault,
+                    SourceAddress = record.IsSent ? record.VaultAddress : record.ContractAddress,
+                    DestinationAddress = record.IsSent ? record.ContractAddress : record.VaultAddress,
+                    AssetId = record.AssetId,
+                    NetAmount = record.NetAmount,
+                    NetworkFee = "0",
+                    TxHash = transaction.Hash ?? string.Empty,
+                    IsDropped = false,
+                    Index = record.Index,
+                };
+            })
+            .ToList();
     }
 
     private static TransferPeerPathResponseDto BuildExchangePeer(Transaction transaction)

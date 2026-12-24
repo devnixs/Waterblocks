@@ -25,6 +25,11 @@ public class TransactionDto
     public string TxHash { get; set; } = string.Empty;
     public string Tag { get; set; } = string.Empty;
     public string? SubStatus { get; set; }
+
+    /// <summary>
+    /// The reason of a contract call with sub-status SMART_CONTRACT_EXECUTION_FAILED. Null for each other transaction.
+    /// </summary>
+    public string? ErrorDescription { get; set; }
     public string DestinationAddress { get; set; } = string.Empty;
     public string SourceAddress { get; set; } = string.Empty;
     public string DestinationAddressDescription { get; set; } = string.Empty;

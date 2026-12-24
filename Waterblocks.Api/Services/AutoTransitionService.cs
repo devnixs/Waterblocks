@@ -49,10 +49,12 @@ public class AutoTransitionService : BackgroundService
                 }
 
                 var transactions = await db.Transactions
+                    .AsNoTracking()
                     .Where(t => _stateMachine.NonTerminalStates.Contains(t.State)
                         && t.WorkspaceId != null
                         && enabledWorkspaceIds.Contains(t.WorkspaceId))
                     .OrderBy(t => t.CreatedAt)
+                    .Select(t => t.Id)
                     .ToListAsync(stoppingToken);
 
                 if (transactions.Count == 0)
@@ -61,65 +63,18 @@ public class AutoTransitionService : BackgroundService
                     continue;
                 }
 
-                var balanceService = scope.ServiceProvider.GetRequiredService<IBalanceService>();
-                var transactionState = scope.ServiceProvider.GetRequiredService<ITransactionStateService>();
-
                 var updated = new List<Transaction>();
-                foreach (var tx in transactions)
+                foreach (var transactionId in transactions)
                 {
-                    var next = _stateMachine.GetNextAutoState(tx.State);
-                    if (next == null || !_stateMachine.CanTransition(tx.State, next.Value))
+                    var advanced = await AdvanceTransactionAsync(transactionId, stoppingToken);
+                    if (advanced != null)
                     {
-                        continue;
+                        updated.Add(advanced);
                     }
-
-                    if (tx.IsCollateralTransfer)
-                    {
-                        var advanced = await AdvanceCollateralTransferAsync(transactionState, tx, next.Value, stoppingToken);
-                        if (advanced != null)
-                        {
-                            updated.Add(advanced);
-                        }
-
-                        continue;
-                    }
-
-                    if (next == TransactionState.BROADCASTING && string.IsNullOrEmpty(tx.Hash))
-                    {
-                        var asset = await db.Assets.FindAsync(tx.AssetId);
-                        if (asset != null)
-                        {
-                            tx.Hash = TransactionHashGenerator.Generate(tx.AssetId, asset.BlockchainType);
-                        }
-                        else
-                        {
-                            _logger.LogWarning("Asset {AssetId} not found for transaction {TxId}, skipping hash generation", tx.AssetId, tx.Id);
-                            continue;
-                        }
-                    }
-
-                    if (next == TransactionState.CONFIRMING)
-                    {
-                        tx.Confirmations = Math.Max(tx.Confirmations + 1, 1);
-                    }
-
-                    if (next == TransactionState.COMPLETED)
-                    {
-                        if (tx.Confirmations == 0)
-                        {
-                            tx.Confirmations = 6;
-                        }
-                        // Update balances when completing: source -amount, destination +amount
-                        await balanceService.CompleteTransactionAsync(tx);
-                    }
-
-                    tx.TransitionTo(next.Value);
-                    updated.Add(tx);
                 }
 
                 if (updated.Count > 0)
                 {
-                    await db.SaveChangesAsync(stoppingToken);
                     var allWorkspaceIds = await db.Workspaces
                         .AsNoTracking()
                         .Where(workspace => !workspace.IsDeleted)
@@ -162,28 +117,53 @@ public class AutoTransitionService : BackgroundService
         }
     }
 
-    private async Task<Transaction?> AdvanceCollateralTransferAsync(
-        ITransactionStateService transactionState,
-        Transaction transaction,
-        TransactionState nextState,
-        CancellationToken stoppingToken)
+    /// <summary>
+    /// Moves one transaction to its next state in its own service scope. An error of this transaction changes nothing and
+    /// does not stop the others.
+    /// </summary>
+    private async Task<Transaction?> AdvanceTransactionAsync(string transactionId, CancellationToken stoppingToken)
     {
-        if (transaction.IsWaitingForExchangeApproval)
-        {
-            return null;
-        }
-
         try
         {
-            var change = await transactionState.ChangeAsync(
-                transaction,
-                new TransactionStateRequest(nextState),
-                stoppingToken);
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<FireblocksDbContext>();
+            var transactionState = scope.ServiceProvider.GetRequiredService<ITransactionStateService>();
+
+            var tx = await db.Transactions.FindAsync([transactionId], stoppingToken);
+            var next = tx == null ? null : _stateMachine.GetNextAutoState(tx.State);
+            if (tx == null || next == null || !_stateMachine.CanTransition(tx.State, next.Value) ||
+                (tx.IsCollateralTransfer && tx.IsWaitingForExchangeApproval))
+            {
+                return null;
+            }
+
+            // These two kinds change in a database transaction that holds their row.
+            if (!tx.IsCollateralTransfer && !tx.IsContractCall)
+            {
+                if (next == TransactionState.BROADCASTING && string.IsNullOrEmpty(tx.Hash))
+                {
+                    var asset = await db.Assets.FindAsync([tx.AssetId], stoppingToken);
+                    if (asset == null)
+                    {
+                        _logger.LogWarning("Asset {AssetId} not found for transaction {TxId}, skipping hash generation", tx.AssetId, tx.Id);
+                        return null;
+                    }
+
+                    tx.Hash = TransactionHashGenerator.Generate(tx.AssetId, asset.BlockchainType);
+                }
+
+                if (next == TransactionState.CONFIRMING)
+                {
+                    tx.Confirmations = Math.Max(tx.Confirmations + 1, 1);
+                }
+            }
+
+            var change = await transactionState.ChangeAsync(tx, new TransactionStateRequest(next.Value), stoppingToken);
             return change.Success ? change.Transaction : null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Auto-transition failed for collateral transfer {TxId}", transaction.Id);
+            _logger.LogError(ex, "Auto-transition failed for transaction {TxId}", transactionId);
             return null;
         }
     }

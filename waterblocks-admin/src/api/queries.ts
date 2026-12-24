@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { adminApi } from './adminClient';
 import type {
   CreateTransactionRequest,
@@ -12,6 +12,13 @@ import type {
   CollateralDirection,
   CollateralTransferRequest,
   SaveExchangeRequest,
+  CreateSmartContractRequest,
+  CreateYieldProductRequest,
+  RedeemSharesRequest,
+  SaveSmartContractPoolRequest,
+  SaveYieldProductRequest,
+  UpdateSmartContractRequest,
+  YieldProviderFault,
 } from '../types/admin';
 
 function getWorkspaceId() {
@@ -408,6 +415,120 @@ export function useCollateralTransfer(exchangeAccountId: string, direction: Coll
       queryClient.invalidateQueries({ queryKey: ['transactionsPaged'] });
       queryClient.invalidateQueries({ queryKey: ['vaults'] });
     },
+  });
+}
+
+// Contract catalog
+/** The yield products show the share price and the contracts of the pools. */
+function invalidateCatalog(queryClient: QueryClient) {
+  queryClient.invalidateQueries({ queryKey: ['contractPools'] });
+  queryClient.invalidateQueries({ queryKey: ['yieldProducts'] });
+}
+
+export function useContractPools() {
+  return useQuery({
+    queryKey: ['contractPools'],
+    queryFn: async () => {
+      const response = await adminApi.getContractPools();
+      if (response.error) throw new Error(response.error.message);
+      return response.data || [];
+    },
+  });
+}
+
+export function useSaveContractPool(poolId?: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: SaveSmartContractPoolRequest) => (
+      poolId ? adminApi.updateContractPool(poolId, request) : adminApi.createContractPool(request)
+    ),
+    onSuccess: () => invalidateCatalog(queryClient),
+  });
+}
+
+export function useCreateContract() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: CreateSmartContractRequest) => adminApi.createContract(request),
+    onSuccess: () => invalidateCatalog(queryClient),
+  });
+}
+
+export function useUpdateContract() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, request }: { id: string; request: UpdateSmartContractRequest }) => (
+      adminApi.updateContract(id, request)
+    ),
+    onSuccess: () => invalidateCatalog(queryClient),
+  });
+}
+
+export function useDeleteContract() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => adminApi.deleteContract(id),
+    onSuccess: () => invalidateCatalog(queryClient),
+  });
+}
+
+export function useRedeemShares(contractId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: RedeemSharesRequest) => adminApi.redeemShares(contractId, request),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['transactionsPaged'] });
+      queryClient.invalidateQueries({ queryKey: ['vaults'] });
+    },
+  });
+}
+
+// Yield products
+export function useYieldProducts() {
+  const workspaceId = getWorkspaceId();
+  return useQuery({
+    queryKey: ['yieldProducts', workspaceId],
+    queryFn: async () => {
+      const response = await adminApi.getYieldProducts();
+      if (response.error) throw new Error(response.error.message);
+      return response.data || [];
+    },
+    // The calls of the client use a fault up, so its number of calls changes without an action on this page.
+    refetchInterval: (query) => (query.state.data?.some((product) => product.fault?.remainingCalls) ? 5000 : false),
+  });
+}
+
+export function useCreateYieldProduct() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: CreateYieldProductRequest) => adminApi.createYieldProduct(request),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['yieldProducts'] }),
+  });
+}
+
+export function useUpdateYieldProduct() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ yieldId, request }: { yieldId: string; request: SaveYieldProductRequest }) => (
+      adminApi.updateYieldProduct(yieldId, request)
+    ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['yieldProducts'] }),
+  });
+}
+
+export function useSetYieldFault(yieldId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (fault: YieldProviderFault) => adminApi.setYieldFault(yieldId, fault),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['yieldProducts'] }),
+  });
+}
+
+export function useRemoveYieldFault() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (yieldId: string) => adminApi.removeYieldFault(yieldId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['yieldProducts'] }),
   });
 }
 

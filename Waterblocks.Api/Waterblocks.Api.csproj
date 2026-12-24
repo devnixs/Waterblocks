@@ -28,6 +28,8 @@
   <ItemGroup>
     <Content Include="..\all_assets.json" CopyToOutputDirectory="PreserveNewest" Link="all_assets.json" />
     <Content Update="all_exchanges.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Update="all_smart_contracts.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Update="all_yield_products.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

@@ -137,7 +137,9 @@ public sealed class WalletAddressService : IWalletAddressService
         string excludeAssetId,
         string? workspaceId)
     {
+        // An archived vault also keeps its chain address.
         var wallets = _context.Wallets
+            .IgnoreQueryFilters()
             .Include(w => w.Addresses)
             .Include(w => w.VaultAccount)
             .Where(w => w.VaultAccountId == vaultAccountId && w.AssetId != excludeAssetId);

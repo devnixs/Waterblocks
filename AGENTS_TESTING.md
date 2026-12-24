@@ -55,3 +55,36 @@ Work summary (STORY-024):
 
 Files touched:
 - `tests/backend/integration/OffExchangeCollateralTests.cs`
+
+Date: 2026-12-24
+
+Work summary (STORY-025):
+- Added `ContractCallTransactionTests` for the request, the reads, the reservations, the refused drop and code `1439`. No earlier test expected code `404` for an unknown external id.
+
+Files touched:
+- `tests/backend/integration/ContractCallTransactionTests.cs`
+- `tests/backend/integration/Infrastructure/SmartContractTestBase.cs`
+
+Work summary (STORY-026):
+- Added `SmartContractExecutionTests`. The tests build the calldata word by word and send it to `POST /transactions`. They cover the two complete sequences, rounding with 6 and 18 decimals, allowances, each failure reason, parallel completions, and the seed selectors against the hash of their signatures.
+
+Files touched:
+- `tests/backend/integration/SmartContractExecutionTests.cs`
+
+Work summary (STORY-027):
+- Added `SmartContractAdminTests` for the seed after a restart and for the Admin API.
+- Added `e2e/tests/smart-contracts.spec.ts`. It restores the share price that it changes, because all workspaces use the same catalog.
+
+Files touched:
+- `tests/backend/integration/SmartContractAdminTests.cs`
+- `e2e/tests/smart-contracts.spec.ts`
+
+Work summary (STORY-028):
+- Added `YieldProviderTests` and `YieldProductAdminTests`. The tests send the returned steps to `POST /transactions` and change only `value`, from wei to ETH.
+- The expected calldata in `YieldProviderTests` was made separately from the application code, and `@yieldxyz/shield` 1.2.5 accepted it. It also accepted the live steps, and refused a wrong receiver and the `WRONG_CONTRACT` fault. The repository does not install this package.
+- `e2e/tests/smart-contracts.spec.ts` closes a product, sets a fault and adds a product. It restores the seeded product.
+
+Files touched:
+- `tests/backend/integration/YieldProviderTests.cs`, `YieldProductAdminTests.cs`
+- `tests/backend/integration/Infrastructure/YieldProviderTestBase.cs`
+- `e2e/tests/smart-contracts.spec.ts`

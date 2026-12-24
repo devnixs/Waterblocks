@@ -4,6 +4,11 @@ namespace Waterblocks.Api.Infrastructure;
 
 public sealed class FireblocksApiException : Exception
 {
+    /// <summary>
+    /// The Fireblocks code of a lookup by an external id that no transaction has.
+    /// </summary>
+    public const decimal ExternalTxIdNotFoundCode = 1439;
+
     public FireblocksApiException(HttpStatusCode statusCode, decimal errorCode, string message)
         : base(message)
     {

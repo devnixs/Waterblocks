@@ -33,7 +33,27 @@ public interface IBalanceService
     /// Destination wallet: Balance += amount
     /// </summary>
     Task CreditIncomingAsync(Transaction transaction);
+
+    /// <summary>
+    /// Returns the balance of one asset of a vault. A vault with no wallet for the asset has 0.
+    /// </summary>
+    Task<VaultBalance> GetVaultBalanceAsync(string vaultAccountId, string assetId);
+
+    /// <summary>
+    /// Debits an asset that a contract takes from a vault. The amount is not reserved before.
+    /// </summary>
+    Task DebitVaultAsync(string vaultAccountId, string assetId, decimal amount);
+
+    /// <summary>
+    /// Credits an asset that a contract gives to a vault. A missing wallet is created with the chain address of the vault.
+    /// </summary>
+    Task CreditVaultAsync(string vaultAccountId, string assetId, decimal amount);
 }
+
+/// <summary>
+/// The balance of one asset of a vault. Available is the balance without the reserved funds.
+/// </summary>
+public readonly record struct VaultBalance(decimal Balance, decimal Available);
 
 public class BalanceResult
 {
@@ -210,7 +230,7 @@ public class BalanceService : IBalanceService
         {
             await _collateralLedger.SettleAddAsync(transaction);
         }
-        else
+        else if (!transaction.IsContractCall)
         {
             await CreditDestinationWalletAsync(transaction);
         }
@@ -385,6 +405,40 @@ public class BalanceService : IBalanceService
         }
     }
 
+    public async Task<VaultBalance> GetVaultBalanceAsync(string vaultAccountId, string assetId)
+    {
+        var wallet = await GetWalletAsync(vaultAccountId, assetId, includeArchived: true);
+        return wallet == null
+            ? default
+            : new VaultBalance(wallet.Balance, wallet.Balance - wallet.Pending);
+    }
+
+    public async Task DebitVaultAsync(string vaultAccountId, string assetId, decimal amount)
+    {
+        var wallet = await GetWalletAsync(vaultAccountId, assetId, includeArchived: true)
+            ?? throw new InvalidOperationException($"Vault {vaultAccountId} has no wallet for {assetId}");
+        ChangeBalance(wallet, -amount);
+    }
+
+    public async Task CreditVaultAsync(string vaultAccountId, string assetId, decimal amount)
+    {
+        var wallet = await GetOrCreateWalletAsync(vaultAccountId, assetId, includeArchived: true)
+            ?? throw new InvalidOperationException($"Vault {vaultAccountId} not found");
+        ChangeBalance(wallet, amount);
+    }
+
+    private void ChangeBalance(Wallet wallet, decimal change)
+    {
+        var newBalance = wallet.Balance + change;
+        DecimalColumnGuard.EnsureNumeric36Scale18(newBalance, $"Balance for wallet {wallet.Id}");
+        wallet.Balance = newBalance;
+        wallet.UpdatedAt = DateTimeOffset.UtcNow;
+
+        _logger.LogInformation(
+            "Changed {AssetId} of vault {VaultId} by {Change} for a contract call. New balance: {Balance}",
+            wallet.AssetId, wallet.VaultAccountId, change, wallet.Balance);
+    }
+
     /// <summary>
     /// Finds a wallet by its address. No workspace filtering needed since addresses are globally unique.
     /// </summary>
@@ -503,9 +557,10 @@ public class BalanceService : IBalanceService
     /// <summary>
     /// Finds a wallet by vault account ID and asset ID. No workspace filtering needed since vault IDs are globally unique.
     /// </summary>
-    private async Task<Wallet?> GetWalletAsync(string vaultAccountId, string assetId)
+    private async Task<Wallet?> GetWalletAsync(string vaultAccountId, string assetId, bool includeArchived = false)
     {
-        return await _context.Wallets
+        var wallets = includeArchived ? _context.Wallets.IgnoreQueryFilters() : _context.Wallets;
+        return await wallets
             .Include(w => w.Addresses)
             .Include(w => w.VaultAccount)
             .FirstOrDefaultAsync(w =>
@@ -516,16 +571,16 @@ public class BalanceService : IBalanceService
     /// <summary>
     /// Gets or creates a wallet for the given vault and asset. No workspace filtering needed since vault IDs are globally unique.
     /// </summary>
-    private async Task<Wallet?> GetOrCreateWalletAsync(string vaultAccountId, string assetId)
+    private async Task<Wallet?> GetOrCreateWalletAsync(string vaultAccountId, string assetId, bool includeArchived = false)
     {
-        var wallet = await GetWalletAsync(vaultAccountId, assetId);
+        var wallet = await GetWalletAsync(vaultAccountId, assetId, includeArchived);
         string? workspaceId = wallet?.VaultAccount?.WorkspaceId;
 
         if (wallet == null)
         {
             // Verify vault exists
-            var vault = await _context.VaultAccounts
-                .FirstOrDefaultAsync(v => v.Id == vaultAccountId);
+            var vaults = includeArchived ? _context.VaultAccounts.IgnoreQueryFilters() : _context.VaultAccounts;
+            var vault = await vaults.FirstOrDefaultAsync(v => v.Id == vaultAccountId);
 
             if (vault == null)
             {

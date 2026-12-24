@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Waterblocks.Api.Infrastructure.Db;
 using Waterblocks.Api.Models;
 using Waterblocks.Api.Services.ExchangeSimulators;
+using Waterblocks.Api.Services.SmartContracts;
+using Waterblocks.Api.Services.YieldProvider;
 
 namespace Waterblocks.Api.Infrastructure;
 
@@ -25,6 +27,8 @@ public static class SeedData
         MigrateWithRetry(db, logger);
         SeedHelpers.SeedWorkspaces(db, logger);
         SeedAssets(db, logger);
+        SeedSmartContracts(db, logger);
+        SeedYieldProducts(db, logger);
         SeedExchanges(db, logger);
         ApplyConfiguredSimulatorUrls(db, scope.ServiceProvider.GetRequiredService<IConfiguration>(), logger);
     }
@@ -78,6 +82,172 @@ public static class SeedData
 
             db.Exchanges.Add(exchange);
             existing.Add(seed.ExchangeType);
+        }
+
+        db.SaveChanges();
+    }
+
+    /// <summary>
+    /// Adds the pools, contracts and functions of all_smart_contracts.json that the catalog does not have. It never changes
+    /// an existing row, so that a share price that a tester changed stays after a restart.
+    /// </summary>
+    private static void SeedSmartContracts(FireblocksDbContext db, Microsoft.Extensions.Logging.ILogger logger)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "all_smart_contracts.json");
+        if (!File.Exists(path))
+        {
+            logger.LogWarning("Smart contract seed file not found at {Path}", path);
+            return;
+        }
+
+        var seeds = JsonSerializer.Deserialize<List<SmartContractPoolSeed>>(File.ReadAllText(path), new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true,
+        }) ?? new List<SmartContractPoolSeed>();
+
+        foreach (var seed in seeds)
+        {
+            var underlying = db.Assets.Find(seed.UnderlyingAssetId ?? string.Empty);
+            var share = db.Assets.Find(seed.ShareAssetId ?? string.Empty);
+            if (underlying == null || share == null)
+            {
+                logger.LogWarning(
+                    "Skipping contract pool {PoolName}: asset {UnderlyingAssetId} or {ShareAssetId} does not exist",
+                    seed.Name, seed.UnderlyingAssetId, seed.ShareAssetId);
+                continue;
+            }
+
+            if (!SmartContractCatalog.TryValidateAssets(underlying, share, out var error) ||
+                !SmartContractCatalog.TryParseSharePrice(seed.SharePrice, out var sharePrice, out error))
+            {
+                logger.LogWarning("Skipping contract pool {PoolName}: {Reason}", seed.Name, error);
+                continue;
+            }
+
+            var pool = db.SmartContractPools
+                .OrderBy(item => item.CreatedAt)
+                .FirstOrDefault(item => item.ShareAssetId == share.AssetId);
+            if (pool == null)
+            {
+                pool = new SmartContractPool
+                {
+                    Name = seed.Name ?? share.AssetId,
+                    UnderlyingAssetId = underlying.AssetId,
+                    ShareAssetId = share.AssetId,
+                    SharePrice = sharePrice,
+                };
+                db.SmartContractPools.Add(pool);
+            }
+
+            foreach (var contractSeed in seed.Contracts)
+            {
+                SeedContract(db, logger, pool, underlying, contractSeed);
+            }
+
+            db.SaveChanges();
+        }
+    }
+
+    private static void SeedContract(
+        FireblocksDbContext db,
+        Microsoft.Extensions.Logging.ILogger logger,
+        SmartContractPool pool,
+        Asset underlying,
+        SmartContractSeed seed)
+    {
+        if (!EvmAddress.IsValid(seed.Address) ||
+            !SmartContractFunctionRules.TryBuildAll(
+                seed.Functions,
+                SmartContractCatalog.IsNative(underlying),
+                out var functions,
+                out _))
+        {
+            logger.LogWarning("Skipping contract {ContractName}: its address or its functions are not valid", seed.Name);
+            return;
+        }
+
+        var address = EvmAddress.Normalize(seed.Address!);
+        var nativeAssetId = underlying.GetNativeAssetId();
+        var contract = db.SmartContracts
+            .Include(item => item.Functions)
+            .FirstOrDefault(item => item.NativeAssetId == nativeAssetId && item.Address == address);
+        if (contract == null)
+        {
+            contract = new SmartContract
+            {
+                Name = seed.Name ?? address,
+                NativeAssetId = nativeAssetId,
+                Address = address,
+                PoolId = pool.Id,
+            };
+            db.SmartContracts.Add(contract);
+        }
+        else if (contract.PoolId != pool.Id)
+        {
+            // A tester uses this address for another pool. The functions of the seed do not belong to it.
+            return;
+        }
+
+        foreach (var function in functions.Where(item => contract.Functions.All(other => other.Selector != item.Selector)))
+        {
+            contract.Functions.Add(function);
+        }
+    }
+
+    /// <summary>
+    /// Adds the products of all_yield_products.json that the catalog does not have. It never changes an existing product.
+    /// </summary>
+    private static void SeedYieldProducts(FireblocksDbContext db, Microsoft.Extensions.Logging.ILogger logger)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "all_yield_products.json");
+        if (!File.Exists(path))
+        {
+            logger.LogWarning("Yield product seed file not found at {Path}", path);
+            return;
+        }
+
+        var seeds = JsonSerializer.Deserialize<List<YieldProductSeed>>(File.ReadAllText(path), new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true,
+        }) ?? new List<YieldProductSeed>();
+
+        foreach (var seed in seeds)
+        {
+            var yieldId = seed.Product.YieldId;
+            if (db.YieldProducts.Any(product => product.YieldId == yieldId))
+            {
+                continue;
+            }
+
+            var pool = db.SmartContractPools
+                .AsNoTracking()
+                .Include(item => item.UnderlyingAsset)
+                .Include(item => item.ShareAsset)
+                .Include(item => item.Contracts).ThenInclude(contract => contract.Functions)
+                .OrderBy(item => item.CreatedAt)
+                .FirstOrDefault(item => item.ShareAssetId == seed.ShareAssetId);
+            if (pool == null)
+            {
+                logger.LogWarning(
+                    "Skipping yield product {YieldId}: no pool has share asset {ShareAssetId}", yieldId, seed.ShareAssetId);
+                continue;
+            }
+
+            try
+            {
+                var product = new YieldProduct { YieldId = YieldProductRules.RequireYieldId(yieldId), PoolId = pool.Id };
+                YieldProductRules.Apply(
+                    product,
+                    seed.Product,
+                    pool,
+                    EvmAddress.Normalize(seed.EnterContractAddress ?? string.Empty),
+                    EvmAddress.Normalize(seed.ExitContractAddress ?? string.Empty));
+                db.YieldProducts.Add(product);
+            }
+            catch (AdminOperationException exception)
+            {
+                logger.LogWarning("Skipping yield product {YieldId}: {Reason}", yieldId, exception.Message);
+            }
         }
 
         db.SaveChanges();

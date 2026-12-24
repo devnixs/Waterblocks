@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using Waterblocks.Api.Infrastructure.Db;
 using Waterblocks.Api.Models;
 
@@ -29,13 +28,9 @@ public sealed class CollateralUnitOfWork
     /// <summary>
     /// Reads a transaction and holds its row until the database transaction ends.
     /// </summary>
-    public async Task<Transaction?> LockTransactionAsync(string transactionId, CancellationToken cancellationToken = default)
+    public Task<Transaction?> LockTransactionAsync(string transactionId, CancellationToken cancellationToken = default)
     {
-        var rows = await Database.Transactions
-            .FromSqlInterpolated($"""SELECT * FROM "Transactions" WHERE "Id" = {transactionId} FOR UPDATE""")
-            .ToListAsync(cancellationToken);
-
-        return rows.SingleOrDefault();
+        return Database.LockTransactionAsync(transactionId, cancellationToken);
     }
 
     /// <summary>
@@ -43,9 +38,7 @@ public sealed class CollateralUnitOfWork
     /// </summary>
     public Task LockVaultWalletsAsync(string vaultAccountId, CancellationToken cancellationToken = default)
     {
-        return Database.Wallets
-            .FromSqlInterpolated($"""SELECT * FROM "Wallets" WHERE "VaultAccountId" = {vaultAccountId} ORDER BY "Id" FOR UPDATE""")
-            .ToListAsync(cancellationToken);
+        return Database.LockVaultWalletsAsync(vaultAccountId, cancellationToken);
     }
 }
 
@@ -59,36 +52,21 @@ public interface ICollateralTransactionRunner
 /// </summary>
 public sealed class CollateralTransactionRunner : ICollateralTransactionRunner
 {
-    private readonly FireblocksDbContext _context;
-    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IDatabaseTransactionRunner _runner;
 
-    public CollateralTransactionRunner(FireblocksDbContext context, IServiceScopeFactory scopeFactory)
+    public CollateralTransactionRunner(IDatabaseTransactionRunner runner)
     {
-        _context = context;
-        _scopeFactory = scopeFactory;
+        _runner = runner;
     }
 
     public Task<T> RunAsync<T>(Func<CollateralUnitOfWork, Task<T>> work, CancellationToken cancellationToken = default)
     {
-        var strategy = _context.Database.CreateExecutionStrategy();
-        return strategy.ExecuteAsync(
-            async attemptToken =>
-            {
-                using var scope = _scopeFactory.CreateScope();
-                var services = scope.ServiceProvider;
-                var database = services.GetRequiredService<FireblocksDbContext>();
-                var unitOfWork = new CollateralUnitOfWork(
-                    database,
-                    services.GetRequiredService<IBalanceService>(),
-                    services.GetRequiredService<ITransactionFactory>(),
-                    services.GetRequiredService<IExchangeCollateralLedger>());
-
-                await using var transaction = await database.Database.BeginTransactionAsync(attemptToken);
-                var result = await work(unitOfWork);
-                await database.SaveChangesAsync(attemptToken);
-                await transaction.CommitAsync(attemptToken);
-                return result;
-            },
+        return _runner.RunAsync(
+            services => work(new CollateralUnitOfWork(
+                services.GetRequiredService<FireblocksDbContext>(),
+                services.GetRequiredService<IBalanceService>(),
+                services.GetRequiredService<ITransactionFactory>(),
+                services.GetRequiredService<IExchangeCollateralLedger>())),
             cancellationToken);
     }
 }

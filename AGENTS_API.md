@@ -107,3 +107,54 @@ Files touched:
 - `Waterblocks.Api/Services/CollateralTransferService.cs`
 - `helm/waterblocks/Chart.yaml`, `values.yaml`, `README.md`, `templates/_helpers.tpl`, `templates/api-deployment.yaml`, `templates/exchange-simulators-secret.yaml`
 - `README.md`
+
+Date: 2026-12-24
+
+Work summary (STORY-025):
+- `POST /transactions` accepts `CONTRACT_CALL` with `extraParameters.contractCallData` and an `amount` of 0 or more. `ContractCallTransactionService` validates, reserves and stores a call for all API surfaces.
+- `TransactionStateService` runs a contract call when it goes to `COMPLETED`, in one database transaction that holds the transaction row and the wallet rows. `DatabaseTransactionRunner` has the scope, the retry and the row locks, and `CollateralTransactionRunner` uses it too.
+- `AutoTransitionService` moves each transaction in its own scope through `TransactionStateService`. An error of one transaction does not stop the others.
+- An unknown external id gets HTTP 404 with code `1439`. A drop of a contract call gets HTTP 400.
+
+Files touched:
+- `Waterblocks.Api/Services/TransactionService.cs`, `AdminTransactionService.cs`, `TransactionStateService.cs`, `TransactionViewService.cs`, `AutoTransitionService.cs`, `BalanceService.cs`, `WalletAddressService.cs`, `CollateralTransactionRunner.cs`, `DatabaseTransactionRunner.cs`
+- `Waterblocks.Api/Services/SmartContracts/ContractCallTransactionService.cs`, `CallData.cs`, `EvmAddress.cs`
+- `Waterblocks.Api/Controllers/FireblocksCompatible/TransactionsController.cs`, `Waterblocks.Api/Infrastructure/FireblocksApiException.cs`
+- `Waterblocks.Api/Models/Transaction.cs`, `TransactionNetworkRecord.cs`, `Asset.cs`, `Waterblocks.Api/Dtos/`
+- `Waterblocks.Api/Migrations/20261224163821_AddContractCallTransactions.cs`
+- `Fireblocks.swagger.yml`
+
+Work summary (STORY-026):
+- The contract catalog (`SmartContractPools`, `SmartContracts`, `SmartContractFunctions`) and `TokenAllowances` are data. `all_smart_contracts.json` seeds the catalog at startup and never changes an existing row. No code file names a protocol or a product.
+- `ContractCallExecutor` reads the calldata with the function rows and does all checks before the first change. `SharePriceConverter` converts with `BigInteger` base units and rounds in favor of the pool. `TokenAllowanceService` owns the allowances.
+
+Files touched:
+- `Waterblocks.Api/Services/SmartContracts/`, `Waterblocks.Api/Utils/BaseUnits.cs`
+- `Waterblocks.Api/Models/SmartContractPool.cs`, `SmartContract.cs`, `SmartContractFunction.cs`, `TokenAllowance.cs`
+- `Waterblocks.Api/Infrastructure/SeedData.cs`, `SmartContractSeed.cs`, `Db/FireblocksDbContext.cs`
+- `Waterblocks.Api/Migrations/20261224163853_AddSmartContractCatalog.cs`
+- `Waterblocks.Api/all_smart_contracts.json`, `all_assets.json`, `Waterblocks.Api/Waterblocks.Api.csproj`, `Waterblocks.Api/Program.cs`
+
+Work summary (STORY-027):
+- `admin/smart-contracts` manages pools and contracts for all workspaces, and creates a redemption and lists allowances for a vault of the caller's workspace.
+
+Files touched:
+- `Waterblocks.Api/Controllers/Admin/AdminSmartContractsController.cs`, `Waterblocks.Api/Dtos/Admin/AdminSmartContractDto.cs`
+- `Waterblocks.Api/Services/SmartContracts/SmartContractCatalog.cs`, `SmartContractFunctionRules.cs`, `SmartContractVaultService.cs`
+- `Waterblocks.Api/Infrastructure/AdminOperationException.cs`, `README.md`
+
+Work summary (STORY-028):
+- `/yield-provider/v1` simulates the yield, enter, exit and balance calls of a yield provider. It has no copy of the pools, contracts, prices or balances. `YieldProviderAuthenticationMiddleware` accepts the API key of a workspace, and `YieldProviderErrorMapperMiddleware` gives the errors of this prefix. The Fireblocks error format did not change.
+- `CallDataTemplate` fills the calldata of a product. `YieldActionService` makes the approval and main steps, and stores nothing.
+- A product stores the address of its contracts and not a foreign key. When a contract or function is missing, the direction is closed (HTTP 412), and `admin/yield-products` gives the reason in `problem`.
+- `admin/yield-products` manages the products of all workspaces, and one fault per product for the caller's workspace. It shares its error handling with `AdminSmartContractsController` through `AdminCatalogControllerBase`.
+- Not verified with a real provider response, because there was no API key: the unit of `amount` for an exit of the ETH product, the vault exit function, the action `type`, the format of `value` and the gas fields, and the message for a low balance.
+
+Files touched:
+- `Waterblocks.Api/Controllers/YieldProvider/`, `Waterblocks.Api/Controllers/Admin/AdminYieldProductsController.cs`, `AdminCatalogControllerBase.cs`, `AdminSmartContractsController.cs`
+- `Waterblocks.Api/Services/YieldProvider/`, `Waterblocks.Api/Dtos/YieldProvider/`, `Waterblocks.Api/Dtos/Admin/AdminYieldProductDto.cs`
+- `Waterblocks.Api/Middleware/YieldProviderAuthenticationMiddleware.cs`, `YieldProviderErrorMapperMiddleware.cs`
+- `Waterblocks.Api/Models/YieldProduct.cs`, `YieldProviderFault.cs`
+- `Waterblocks.Api/Infrastructure/YieldProductSeed.cs`, `YieldProviderException.cs`, `SeedData.cs`, `Db/FireblocksDbContext.cs`
+- `Waterblocks.Api/Migrations/20261224172129_AddYieldProvider.cs`
+- `Waterblocks.Api/all_yield_products.json`, `Waterblocks.Api/Waterblocks.Api.csproj`, `Waterblocks.Api/Program.cs`, `README.md`

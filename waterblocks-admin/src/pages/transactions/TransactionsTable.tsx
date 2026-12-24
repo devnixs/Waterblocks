@@ -145,6 +145,13 @@ export function TransactionsTable({
                       {formatAddress(tx.destinationAddress)}
                     </span>
                   </div>
+                ) : tx.operation === 'CONTRACT_CALL' ? (
+                  <div className="flex flex-col gap-1">
+                    <span>Contract call</span>
+                    <span className="text-xs text-muted" title={tx.destinationAddress}>
+                      {formatAddress(tx.destinationAddress)}
+                    </span>
+                  </div>
                 ) : (
                   <span title={tx.destinationAddress}>{formatAddress(tx.destinationAddress)}</span>
                 )}

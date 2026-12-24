@@ -29,6 +29,16 @@ import type {
   CollateralTransferRequest,
   ConnectExchangeAccountRequest,
   CreateExchangeAccountRequest,
+  CreateSmartContractRequest,
+  CreateYieldProductRequest,
+  RedeemSharesRequest,
+  SaveSmartContractPoolRequest,
+  SaveYieldProductRequest,
+  SmartContract,
+  SmartContractPool,
+  UpdateSmartContractRequest,
+  YieldProduct,
+  YieldProviderFault,
 } from '../types/admin';
 
 const API_BASE_URL = getApiBaseUrl();
@@ -346,6 +356,80 @@ export const adminApi = {
 
   async getExchangeTransfers(id: string): Promise<AdminResponse<AdminCollateralTransfer[]>> {
     return fetchApi(`/admin/exchange-accounts/${id}/transfers`);
+  },
+
+  // Contract catalog
+  async getContractPools(): Promise<AdminResponse<SmartContractPool[]>> {
+    return fetchApi('/admin/smart-contracts/pools');
+  },
+
+  async createContractPool(request: SaveSmartContractPoolRequest): Promise<AdminResponse<SmartContractPool>> {
+    return fetchApi('/admin/smart-contracts/pools', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    });
+  },
+
+  async updateContractPool(id: string, request: SaveSmartContractPoolRequest): Promise<AdminResponse<SmartContractPool>> {
+    return fetchApi(`/admin/smart-contracts/pools/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(request),
+    });
+  },
+
+  async createContract(request: CreateSmartContractRequest): Promise<AdminResponse<SmartContract>> {
+    return fetchApi('/admin/smart-contracts/contracts', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    });
+  },
+
+  async updateContract(id: string, request: UpdateSmartContractRequest): Promise<AdminResponse<SmartContract>> {
+    return fetchApi(`/admin/smart-contracts/contracts/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(request),
+    });
+  },
+
+  async deleteContract(id: string): Promise<AdminResponse<boolean>> {
+    return fetchApi(`/admin/smart-contracts/contracts/${id}`, { method: 'DELETE' });
+  },
+
+  async redeemShares(contractId: string, request: RedeemSharesRequest): Promise<AdminResponse<AdminTransaction>> {
+    return fetchApi(`/admin/smart-contracts/contracts/${contractId}/redeem`, {
+      method: 'POST',
+      body: JSON.stringify(request),
+    });
+  },
+
+  // Yield products
+  async getYieldProducts(): Promise<AdminResponse<YieldProduct[]>> {
+    return fetchApi('/admin/yield-products');
+  },
+
+  async createYieldProduct(request: CreateYieldProductRequest): Promise<AdminResponse<YieldProduct>> {
+    return fetchApi('/admin/yield-products', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    });
+  },
+
+  async updateYieldProduct(yieldId: string, request: SaveYieldProductRequest): Promise<AdminResponse<YieldProduct>> {
+    return fetchApi(`/admin/yield-products/${encodeURIComponent(yieldId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(request),
+    });
+  },
+
+  async setYieldFault(yieldId: string, fault: YieldProviderFault): Promise<AdminResponse<YieldProduct>> {
+    return fetchApi(`/admin/yield-products/${encodeURIComponent(yieldId)}/fault`, {
+      method: 'PUT',
+      body: JSON.stringify(fault),
+    });
+  },
+
+  async removeYieldFault(yieldId: string): Promise<AdminResponse<YieldProduct>> {
+    return fetchApi(`/admin/yield-products/${encodeURIComponent(yieldId)}/fault`, { method: 'DELETE' });
   },
 
   // Fee estimation (uses Fireblocks-compatible endpoint)

@@ -3,6 +3,8 @@ using Waterblocks.Api.Infrastructure;
 using Waterblocks.Api.Infrastructure.Db;
 using Waterblocks.Api.Models;
 using Waterblocks.Api.Services.ExchangeSimulators;
+using Waterblocks.Api.Services.SmartContracts;
+using Waterblocks.Api.Services.YieldProvider;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
@@ -53,12 +55,23 @@ builder.Services.AddSingleton<IExchangeCredentialsCipher, ExchangeCredentialsCip
 builder.Services.AddScoped<Waterblocks.Api.Services.IBalanceService, Waterblocks.Api.Services.BalanceService>();
 builder.Services.AddScoped<Waterblocks.Api.Services.ITransactionFactory, Waterblocks.Api.Services.TransactionFactory>();
 builder.Services.AddScoped<Waterblocks.Api.Services.ITransactionStateService, Waterblocks.Api.Services.TransactionStateService>();
+builder.Services.AddScoped<Waterblocks.Api.Services.IDatabaseTransactionRunner, Waterblocks.Api.Services.DatabaseTransactionRunner>();
 builder.Services.AddScoped<Waterblocks.Api.Services.ICollateralTransactionRunner, Waterblocks.Api.Services.CollateralTransactionRunner>();
 builder.Services.AddScoped<Waterblocks.Api.Services.ICollateralTransferService, Waterblocks.Api.Services.CollateralTransferService>();
 builder.Services.AddScoped<Waterblocks.Api.Services.IExchangeCollateralLedger, Waterblocks.Api.Services.ExchangeCollateralLedger>();
 builder.Services.AddScoped<Waterblocks.Api.Services.IExchangeAccountService, Waterblocks.Api.Services.ExchangeAccountService>();
 builder.Services.AddScoped<Waterblocks.Api.Services.IExchangeMirrorProcessor, Waterblocks.Api.Services.ExchangeMirrorProcessor>();
 builder.Services.AddScoped<Waterblocks.Api.Infrastructure.IdempotencyContext>();
+builder.Services.AddScoped<ISmartContractCatalog, SmartContractCatalog>();
+builder.Services.AddScoped<ITokenAllowanceService, TokenAllowanceService>();
+builder.Services.AddScoped<IContractCallExecutor, ContractCallExecutor>();
+builder.Services.AddScoped<IContractCallTransactionService, ContractCallTransactionService>();
+builder.Services.AddScoped<ISmartContractVaultService, SmartContractVaultService>();
+builder.Services.AddScoped<IYieldProductCatalog, YieldProductCatalog>();
+builder.Services.AddScoped<IYieldProviderFaultService, YieldProviderFaultService>();
+builder.Services.AddScoped<IYieldProviderService, YieldProviderService>();
+builder.Services.AddScoped<IYieldActionService, YieldActionService>();
+builder.Services.AddScoped<IYieldVaultFinder, YieldVaultFinder>();
 builder.Services.AddScoped<Waterblocks.Api.Services.IRealtimeNotifier, Waterblocks.Api.Services.RealtimeNotifier>();
 builder.Services.AddScoped<Waterblocks.Api.Services.IAdminTransactionService, Waterblocks.Api.Services.AdminTransactionService>();
 builder.Services.AddScoped<Waterblocks.Api.Services.IAdminTransactionMapper, Waterblocks.Api.Services.AdminTransactionMapper>();
@@ -115,6 +128,15 @@ app.UseWhen(
     {
         branch.UseMiddleware<Waterblocks.Api.Middleware.IdempotencyMiddleware>();
         branch.UseMiddleware<Waterblocks.Api.Middleware.FireblocksErrorMapperMiddleware>();
+    });
+
+// The yield provider simulator has its own error format and its own API key rule.
+app.UseWhen(
+    context => context.Request.Path.StartsWithSegments("/yield-provider"),
+    branch =>
+    {
+        branch.UseMiddleware<Waterblocks.Api.Middleware.YieldProviderErrorMapperMiddleware>();
+        branch.UseMiddleware<Waterblocks.Api.Middleware.YieldProviderAuthenticationMiddleware>();
     });
 
 app.UseRouting();

@@ -11,6 +11,9 @@ public enum CollateralDirection
 
 public class Transaction
 {
+    public const string ContractCallOperation = "CONTRACT_CALL";
+    public const int MaxFailureReasonLength = 500;
+
     [Key]
     [MaxLength(100)]
     public string Id { get; set; } = Guid.NewGuid().ToString();
@@ -85,7 +88,7 @@ public class Transaction
 
     public bool IsFrozen { get; set; } = false;
 
-    [MaxLength(500)]
+    [MaxLength(MaxFailureReasonLength)]
     public string? FailureReason { get; set; }
 
     [MaxLength(100)]
@@ -145,12 +148,25 @@ public class Transaction
 
     public DateTimeOffset? ExchangeApprovedAt { get; set; }
 
+    /// <summary>
+    /// The calldata of a contract call as the client sent it. Null for each other transaction.
+    /// </summary>
+    public string? ContractCallData { get; set; }
+
+    /// <summary>
+    /// The assets that a completed contract call moved. Null when no call moved an asset.
+    /// </summary>
+    public List<TransactionNetworkRecord>? NetworkRecords { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     [NotMapped]
     public bool IsCollateralTransfer => CollateralDirection != null;
+
+    [NotMapped]
+    public bool IsContractCall => ContractCallData != null;
 
     [NotMapped]
     public bool IsWaitingForExchangeApproval => RequiresExchangeApproval && ExchangeApprovedAt == null;

@@ -9,4 +9,9 @@ public enum TransferPeerType
     ONE_TIME_ADDRESS,
     UNKNOWN,
     EXCHANGE_ACCOUNT,
+
+    /// <summary>
+    /// The contract side of a network record. No request accepts it.
+    /// </summary>
+    CONTRACT,
 }

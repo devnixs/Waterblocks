@@ -10,6 +10,7 @@ import ExchangeAccountPage from './pages/ExchangeAccountPage';
 import SupportedExchangesPage from './pages/SupportedExchangesPage';
 import WorkspacesPage from './pages/WorkspacesPage';
 import AssetsPage from './pages/AssetsPage';
+import ContractsPage from './pages/ContractsPage';
 import { ToastProvider } from './components/ToastProvider';
 import { KeyboardShortcutsDialog } from './components/KeyboardShortcutsDialog';
 import { LoginGate } from './components/LoginGate';
@@ -107,6 +108,7 @@ function AppContent() {
     { key: '3', handler: () => navigate('/workspaces'), description: 'Navigate to Workspaces' },
     { key: '4', handler: () => navigate('/assets'), description: 'Navigate to Assets' },
     { key: '5', handler: () => navigate('/exchanges'), description: 'Navigate to Exchanges' },
+    { key: '6', handler: () => navigate('/contracts'), description: 'Navigate to Contracts' },
     { key: '?', handler: () => setShowShortcuts(true), description: 'Show keyboard shortcuts' },
   ]);
 
@@ -179,6 +181,12 @@ function AppContent() {
             className={`nav-link ${location.pathname === '/assets' ? 'active' : ''}`}
           >
             Assets
+          </Link>
+          <Link
+            to="/contracts"
+            className={`nav-link ${location.pathname === '/contracts' ? 'active' : ''}`}
+          >
+            Contracts
           </Link>
           <select
             value={workspaceId}
@@ -294,6 +302,7 @@ function AppContent() {
           <Route path="/exchanges/:exchangeAccountId" element={<ExchangeAccountPage />} />
           <Route path="/workspaces" element={<WorkspacesPage />} />
           <Route path="/assets" element={<AssetsPage />} />
+          <Route path="/contracts" element={<ContractsPage />} />
         </Routes>
       </main>
       <KeyboardShortcutsDialog open={showShortcuts} onOpenChange={setShowShortcuts} />

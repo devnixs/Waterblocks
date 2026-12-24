@@ -130,7 +130,9 @@ public class TransactionsController : ControllerBase
 
         if (transaction == null)
         {
-            throw FireblocksApiException.NotFound($"Transaction with external ID {externalTxId} not found");
+            throw FireblocksApiException.NotFound(
+                $"Transaction with external ID {externalTxId} not found",
+                FireblocksApiException.ExternalTxIdNotFoundCode);
         }
 
         var addressLookup = await _transactionView.BuildAddressOwnershipLookupAsync(new[] { transaction }, _workspace.WorkspaceId!);
@@ -201,6 +203,12 @@ public class TransactionsController : ControllerBase
         if (transaction.IsCollateralTransfer)
         {
             throw FireblocksApiException.BadRequest("Drop operation is not supported for collateral transfers");
+        }
+
+        if (transaction.IsContractCall)
+        {
+            throw FireblocksApiException.BadRequest(
+                "Drop operation is not supported for contract calls, because the replacement would lose the calldata");
         }
 
         // Only ETH transactions can be dropped

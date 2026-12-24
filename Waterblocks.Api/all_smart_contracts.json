@@ -1,0 +1,156 @@
+[
+  {
+    "name": "USDC Prime",
+    "underlyingAssetId": "USDC",
+    "shareAssetId": "STEAKUSDC_ETH_9L5X",
+    "sharePrice": "1.031307",
+    "contracts": [
+      {
+        "name": "USDC Prime",
+        "address": "0xbeef088055857739C12CD3765F20b7679Def0f51",
+        "functions": [
+          {
+            "selector": "0x6e553f65",
+            "signature": "deposit(uint256,address)",
+            "action": "DEPOSIT",
+            "amountSource": "ARGUMENT",
+            "amountArgumentPath": "0",
+            "amountUnit": "ASSET",
+            "receiverArgumentPath": "1"
+          },
+          {
+            "selector": "0x94bf804d",
+            "signature": "mint(uint256,address)",
+            "action": "DEPOSIT",
+            "amountSource": "ARGUMENT",
+            "amountArgumentPath": "0",
+            "amountUnit": "SHARE",
+            "receiverArgumentPath": "1"
+          },
+          {
+            "selector": "0xb460af94",
+            "signature": "withdraw(uint256,address,address)",
+            "action": "REDEEM",
+            "amountSource": "ARGUMENT",
+            "amountArgumentPath": "0",
+            "amountUnit": "ASSET",
+            "receiverArgumentPath": "1",
+            "ownerArgumentPath": "2"
+          },
+          {
+            "selector": "0xba087652",
+            "signature": "redeem(uint256,address,address)",
+            "action": "REDEEM",
+            "amountSource": "ARGUMENT",
+            "amountArgumentPath": "0",
+            "amountUnit": "SHARE",
+            "receiverArgumentPath": "1",
+            "ownerArgumentPath": "2"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "USDT Prime",
+    "underlyingAssetId": "USDT_ERC20",
+    "shareAssetId": "STEAKUSDT_ETH_R95O",
+    "sharePrice": "1.025298",
+    "contracts": [
+      {
+        "name": "USDT Prime",
+        "address": "0xbeef003C68896c7D2c3c60d363e8d71a49Ab2bf9",
+        "functions": [
+          {
+            "selector": "0x6e553f65",
+            "signature": "deposit(uint256,address)",
+            "action": "DEPOSIT",
+            "amountSource": "ARGUMENT",
+            "amountArgumentPath": "0",
+            "amountUnit": "ASSET",
+            "receiverArgumentPath": "1"
+          },
+          {
+            "selector": "0x94bf804d",
+            "signature": "mint(uint256,address)",
+            "action": "DEPOSIT",
+            "amountSource": "ARGUMENT",
+            "amountArgumentPath": "0",
+            "amountUnit": "SHARE",
+            "receiverArgumentPath": "1"
+          },
+          {
+            "selector": "0xb460af94",
+            "signature": "withdraw(uint256,address,address)",
+            "action": "REDEEM",
+            "amountSource": "ARGUMENT",
+            "amountArgumentPath": "0",
+            "amountUnit": "ASSET",
+            "receiverArgumentPath": "1",
+            "ownerArgumentPath": "2"
+          },
+          {
+            "selector": "0xba087652",
+            "signature": "redeem(uint256,address,address)",
+            "action": "REDEEM",
+            "amountSource": "ARGUMENT",
+            "amountArgumentPath": "0",
+            "amountUnit": "SHARE",
+            "receiverArgumentPath": "1",
+            "ownerArgumentPath": "2"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "ETH liquid staking",
+    "underlyingAssetId": "ETH",
+    "shareAssetId": "RETH",
+    "sharePrice": "1.1713670378693095",
+    "contracts": [
+      {
+        "name": "ETH router",
+        "address": "0x16D5A408e807db8eF7c578279BEeEe6b228f1c1C",
+        "functions": [
+          {
+            "selector": "0x55362f4d",
+            "signature": "swapTo(uint256,uint256,uint256,uint256)",
+            "action": "DEPOSIT",
+            "amountSource": "VALUE",
+            "amountUnit": "ASSET"
+          }
+        ]
+      },
+      {
+        "name": "ETH share token",
+        "address": "0xae78736Cd615f374D3085123A210448E74Fc6393",
+        "functions": [
+          {
+            "selector": "0x42966c68",
+            "signature": "burn(uint256)",
+            "action": "REDEEM",
+            "amountSource": "ARGUMENT",
+            "amountArgumentPath": "0",
+            "amountUnit": "SHARE"
+          }
+        ]
+      },
+      {
+        "name": "ETH swap aggregator",
+        "address": "0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE",
+        "functions": [
+          {
+            "selector": "0x733214a3",
+            "signature": "swapTokensSingleV3ERC20ToNative(bytes32,string,string,address,uint256,(address,address,address,address,uint256,bytes,bool))",
+            "action": "REDEEM",
+            "amountSource": "ARGUMENT",
+            "amountArgumentPath": "5.4",
+            "amountUnit": "SHARE",
+            "receiverArgumentPath": "3"
+          }
+        ]
+      }
+    ]
+  }
+]

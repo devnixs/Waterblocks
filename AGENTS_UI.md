@@ -64,3 +64,26 @@ Files touched:
 - `waterblocks-admin/src/api/adminClient.ts`, `waterblocks-admin/src/api/queries.ts`, `waterblocks-admin/src/types/admin.ts`
 - `waterblocks-admin/src/pages/ExchangesPage.tsx`, `ExchangeAccountPage.tsx`, `SupportedExchangesPage.tsx`
 - `waterblocks-admin/src/pages/exchanges/` (connect dialog, credentials, exchange edit dialog, connection card, table, transfers list, format helpers)
+
+Date: 2026-12-24
+
+Work summary (STORY-027):
+- Added the Contracts page (`/contracts`), its nav link and keyboard shortcut `6`. It lists the pools with their contracts, and has dialogs for a pool, a share price, a contract with its functions, and a redemption.
+- The Transactions table and detail panel show `Contract call`. `ContractCallSection` shows the contract name, the address, the calldata with a copy button, the failure reason and the network records.
+- The nav links have less padding, so that the header has almost the same width with the new link.
+
+Files touched:
+- `waterblocks-admin/src/App.tsx`, `waterblocks-admin/src/App.css`
+- `waterblocks-admin/src/api/adminClient.ts`, `waterblocks-admin/src/api/queries.ts`, `waterblocks-admin/src/types/admin.ts`
+- `waterblocks-admin/src/components/KeyboardShortcutsDialog.tsx`
+- `waterblocks-admin/src/pages/ContractsPage.tsx`, `waterblocks-admin/src/pages/contracts/`
+- `waterblocks-admin/src/pages/transactions/ContractCallSection.tsx`, `TransactionDetailPanel.tsx`, `TransactionsTable.tsx`
+
+Work summary (STORY-028):
+- The Contracts page has a `Yield products` section. A tester opens or closes each direction, lists or removes a product from the list, changes the reward rate, sets or removes a fault, and adds a product.
+- A change of a pool or a contract also refreshes the yield products. The section refreshes every 5 seconds while a fault has a number of calls.
+
+Files touched:
+- `waterblocks-admin/src/pages/ContractsPage.tsx`
+- `waterblocks-admin/src/pages/contracts/YieldProductsSection.tsx`, `YieldProductDialog.tsx`, `YieldFaultDialog.tsx`, `RewardRateDialog.tsx`, `yieldProducts.ts`
+- `waterblocks-admin/src/api/adminClient.ts`, `waterblocks-admin/src/api/queries.ts`, `waterblocks-admin/src/types/admin.ts`

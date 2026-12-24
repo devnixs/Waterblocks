@@ -1194,5 +1194,44 @@
         "BaseFee":  0.00,
         "FuelAssetId":  "CANTON",
         "IsCaseSensitive":  true
+    },
+    {
+        "Description":  "Steakhouse Prime USDC (ETH)",
+        "Code":  "STEAKUSDC_ETH_9L5X",
+        "API_ID":  "STEAKUSDC_ETH_9L5X",
+        "Decimals":  18,
+        "Type":  "ERC20",
+        "BlockchainType":  "AccountBased",
+        "ContractAddress":  "0xbeef088055857739c12cd3765f20b7679def0f51",
+        "NativeAsset":  "ETH",
+        "BaseFee":  0.005,
+        "FuelAssetId":  "ETH",
+        "IsCaseSensitive":  false
+    },
+    {
+        "Description":  "Steakhouse Prime USDT (ETH)",
+        "Code":  "STEAKUSDT_ETH_R95O",
+        "API_ID":  "STEAKUSDT_ETH_R95O",
+        "Decimals":  18,
+        "Type":  "ERC20",
+        "BlockchainType":  "AccountBased",
+        "ContractAddress":  "0xbeef003c68896c7d2c3c60d363e8d71a49ab2bf9",
+        "NativeAsset":  "ETH",
+        "BaseFee":  0.005,
+        "FuelAssetId":  "ETH",
+        "IsCaseSensitive":  false
+    },
+    {
+        "Description":  "Rocket Pool ETH (ETH)",
+        "Code":  "RETH",
+        "API_ID":  "RETH",
+        "Decimals":  18,
+        "Type":  "ERC20",
+        "BlockchainType":  "AccountBased",
+        "ContractAddress":  "0xae78736cd615f374d3085123a210448e74fc6393",
+        "NativeAsset":  "ETH",
+        "BaseFee":  0.005,
+        "FuelAssetId":  "ETH",
+        "IsCaseSensitive":  false
     }
 ]

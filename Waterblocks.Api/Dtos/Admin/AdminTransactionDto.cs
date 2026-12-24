@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Waterblocks.Api.Dtos.Fireblocks;
 
 namespace Waterblocks.Api.Dtos.Admin;
 
@@ -35,6 +36,9 @@ public class AdminTransactionDto
     public string? ExchangeAccountId { get; set; }
     public string? ExchangeAccountName { get; set; }
     public string? CollateralDirection { get; set; }
+    public string Operation { get; set; } = "TRANSFER";
+    public string? ContractCallData { get; set; }
+    public List<NetworkRecordDto> NetworkRecords { get; set; } = new();
 }
 
 public class AdminTransactionsPageDto
@@ -108,6 +112,13 @@ public class CreateAdminTransactionRequestDto
     /// If true, outgoing transactions are created and immediately completed using the normal completion flow.
     /// </summary>
     public bool? CompleteImmediately { get; set; }
+
+    /// <summary>
+    /// CONTRACT_CALL creates a contract call to destinationAddress with contractCallData. Each other value is a transfer.
+    /// </summary>
+    public string? Operation { get; set; }
+
+    public string? ContractCallData { get; set; }
 
     /// <summary>
     /// Email address of the admin UI user who initiated this transaction.

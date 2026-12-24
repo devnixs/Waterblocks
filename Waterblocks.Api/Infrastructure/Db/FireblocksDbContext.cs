@@ -1,10 +1,19 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Waterblocks.Api.Models;
 
 namespace Waterblocks.Api.Infrastructure.Db;
 
 public class FireblocksDbContext : DbContext
 {
+    private static readonly JsonSerializerOptions NetworkRecordJson = new(JsonSerializerDefaults.Web);
+
+    private static readonly ValueComparer<List<TransactionNetworkRecord>?> NetworkRecordComparer = new(
+        (left, right) => left == right || (left != null && right != null && left.SequenceEqual(right)),
+        records => records == null ? 0 : records.Aggregate(0, (hash, record) => HashCode.Combine(hash, record)),
+        records => records == null ? null : records.ToList());
+
     public FireblocksDbContext(DbContextOptions<FireblocksDbContext> options)
         : base(options)
     {
@@ -24,6 +33,12 @@ public class FireblocksDbContext : DbContext
     public DbSet<ExchangeAccountAsset> ExchangeAccountAssets { get; set; }
     public DbSet<ExchangeMirrorEvent> ExchangeMirrorEvents { get; set; }
     public DbSet<IdempotencyRecord> IdempotencyRecords { get; set; }
+    public DbSet<SmartContractPool> SmartContractPools { get; set; }
+    public DbSet<SmartContract> SmartContracts { get; set; }
+    public DbSet<SmartContractFunction> SmartContractFunctions { get; set; }
+    public DbSet<TokenAllowance> TokenAllowances { get; set; }
+    public DbSet<YieldProduct> YieldProducts { get; set; }
+    public DbSet<YieldProviderFault> YieldProviderFaults { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -103,6 +118,12 @@ public class FireblocksDbContext : DbContext
             entity.HasIndex(e => e.ExchangeAccountId);
             entity.Property(e => e.State).HasConversion<string>();
             entity.Property(e => e.CollateralDirection).HasConversion<string>().HasMaxLength(10);
+            entity.Property(e => e.NetworkRecords)
+                .HasColumnType("jsonb")
+                .HasConversion(
+                    records => JsonSerializer.Serialize(records, NetworkRecordJson),
+                    json => JsonSerializer.Deserialize<List<TransactionNetworkRecord>>(json, NetworkRecordJson)!,
+                    NetworkRecordComparer);
         });
 
         modelBuilder.Entity<AdminSetting>(entity =>
@@ -160,6 +181,78 @@ public class FireblocksDbContext : DbContext
         {
             entity.HasKey(e => e.Id);
             entity.HasIndex(e => new { e.WorkspaceId, e.Route, e.Key }).IsUnique();
+        });
+
+        modelBuilder.Entity<SmartContractPool>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => e.ShareAssetId);
+            entity.HasOne(e => e.UnderlyingAsset)
+                .WithMany()
+                .HasForeignKey(e => e.UnderlyingAssetId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.ShareAsset)
+                .WithMany()
+                .HasForeignKey(e => e.ShareAssetId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(e => e.Contracts)
+                .WithOne(c => c.Pool)
+                .HasForeignKey(c => c.PoolId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SmartContract>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.NativeAssetId, e.Address }).IsUnique();
+            entity.HasMany(e => e.Functions)
+                .WithOne(f => f.SmartContract)
+                .HasForeignKey(f => f.SmartContractId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SmartContractFunction>(entity =>
+        {
+            entity.HasKey(e => new { e.SmartContractId, e.Selector });
+            entity.Property(e => e.Action).HasConversion<string>().HasMaxLength(20);
+            entity.Property(e => e.AmountSource).HasConversion<string>().HasMaxLength(20);
+            entity.Property(e => e.AmountUnit).HasConversion<string>().HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<TokenAllowance>(entity =>
+        {
+            entity.HasKey(e => new { e.VaultAccountId, e.AssetId, e.SpenderAddress });
+            entity.HasOne<VaultAccount>()
+                .WithMany()
+                .HasForeignKey(e => e.VaultAccountId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<YieldProduct>(entity =>
+        {
+            entity.HasKey(e => e.YieldId);
+            entity.HasOne(e => e.Pool)
+                .WithMany()
+                .HasForeignKey(e => e.PoolId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.OwnsOne(e => e.Enter, call => MapYieldProductCall(call, nameof(YieldProduct.Enter)));
+            entity.OwnsOne(e => e.Exit, call => MapYieldProductCall(call, nameof(YieldProduct.Exit)));
+            entity.Navigation(e => e.Enter).IsRequired();
+            entity.Navigation(e => e.Exit).IsRequired();
+        });
+
+        modelBuilder.Entity<YieldProviderFault>(entity =>
+        {
+            entity.HasKey(e => new { e.WorkspaceId, e.YieldId });
+            entity.Property(e => e.Kind).HasConversion<string>().HasMaxLength(20);
+            entity.HasOne<Workspace>()
+                .WithMany()
+                .HasForeignKey(e => e.WorkspaceId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<YieldProduct>()
+                .WithMany(product => product.Faults)
+                .HasForeignKey(e => e.YieldId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // Seed timestamps must be static so the EF model hash is stable across builds
@@ -229,5 +322,15 @@ public class FireblocksDbContext : DbContext
                 CreatedAt = seededAt.AddTicks(2829),
             }
         );
+    }
+
+    private static void MapYieldProductCall(
+        Microsoft.EntityFrameworkCore.Metadata.Builders.OwnedNavigationBuilder<YieldProduct, YieldProductCall> call,
+        string direction)
+    {
+        call.Property(e => e.ContractAddress).HasColumnName($"{direction}{nameof(YieldProductCall.ContractAddress)}");
+        call.Property(e => e.CalldataTemplate).HasColumnName($"{direction}{nameof(YieldProductCall.CalldataTemplate)}");
+        call.Property(e => e.StepType).HasColumnName($"{direction}{nameof(YieldProductCall.StepType)}");
+        call.Property(e => e.ExecutionContracts).HasColumnName($"{direction}{nameof(YieldProductCall.ExecutionContracts)}");
     }
 }

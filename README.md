@@ -126,6 +126,44 @@ Windows PowerShell equivalents:
 - **Realtime**: UI updates via SignalR; status indicator shows connection state.
 - **Off Exchange**: exchange accounts, Add collateral and Remove collateral work through the API and the Exchanges screens.
 
+- **Contract calls**: `CONTRACT_CALL` transactions run against a contract catalog, so that a client can test yield investments. See below.
+
+## Yield investments and contract calls
+Waterblocks runs the EVM contract calls of a yield investment with no real chain and no on-chain money. A client sends the same `POST /transactions` request to Waterblocks and to Fireblocks:
+
+```json
+{
+  "operation": "CONTRACT_CALL",
+  "assetId": "ETH",
+  "source": { "type": "VAULT_ACCOUNT", "id": "<vault id>" },
+  "destination": { "type": "ONE_TIME_ADDRESS", "oneTimeAddress": { "address": "<contract address>" } },
+  "amount": "0",
+  "extraParameters": { "contractCallData": "0x..." }
+}
+```
+
+`amount` is the native value that the call sends, in `ETH` and not in wei. The call runs when the transaction goes to `COMPLETED`, by the auto-transition job or by the admin `complete` action.
+
+1. **Subscribe with a token**: send `approve(address,uint256)` to the token contract, then the deposit call to the pool contract. For a native asset pool, send only the deposit call with the `amount`.
+2. **Read the shares**: `GET /vault/accounts/{vaultAccountId}/{shareAssetId}`.
+3. **Simulate yield**: increase the share price of the pool on the **Contracts** page, or with `PUT /admin/smart-contracts/pools/{id}`. The same shares then give more of the underlying asset.
+4. **Redeem**: send the redeem call. `networkRecords` of the completed transaction has the sent shares and the received amount.
+5. **Simulate problems**: pause a contract on the **Contracts** page, or use the admin `fail` action. A call that cannot run goes to `FAILED` with sub-status `SMART_CONTRACT_EXECUTION_FAILED` and the reason in `errorDescription`, or with `INVALID_CONTRACT_CALL_DATA`. A failed call moves no asset and has no fee.
+
+Pools, contracts and functions are data. At startup, Waterblocks adds the rows of `Waterblocks.Api/all_smart_contracts.json` that the catalog does not have, and it never changes an existing row. To add a product, use **Add pool** and **Add contract** on the Contracts page, or `POST /admin/smart-contracts/pools` and `POST /admin/smart-contracts/contracts`. No code change is necessary. All workspaces use the same catalog, so a share price change applies to all users of the environment.
+
+`Redeem` on the Contracts page makes the calldata and creates the transaction for an operator. `GET /admin/smart-contracts/allowances?vaultAccountId={id}` lists the token allowances of a vault.
+
+### Yield provider simulator
+Waterblocks also simulates the part of the Yield.xyz API that a yield service needs: the products, the balances, and the enter and exit actions with their unsigned transactions. In the yield service, set:
+
+- **Base URL**: `<Waterblocks URL>/yield-provider/`. It must end with `/`, and the service must use relative paths such as `v1/yields`. A path that starts with `/` removes the prefix in some HTTP clients, for example the .NET `HttpClient`.
+- **API key**: the API key of the workspace, in the `X-API-Key` header.
+
+`POST /yield-provider/v1/actions/enter` and `/exit` return the steps. Send each step in order to `POST /transactions`: `to` is the contract address, `data` is `contractCallData`, and `value` is in wei, so convert it to ETH for `amount`.
+
+The **Yield products** section of the Contracts page, or `/admin/yield-products`, manages the products. A tester can close a direction, hide a product, change the reward rate and add a product. `Set fault`, or `PUT /admin/yield-products/{yieldId}/fault`, simulates a provider problem for the enter and exit calls of one workspace: `RATE_LIMITED`, `SERVER_ERROR`, `SLOW`, `EMPTY_ACTION` or `WRONG_CONTRACT`, for a number of calls or until you remove it. At startup, Waterblocks adds the missing products of `Waterblocks.Api/all_yield_products.json`.
+
 ## Off Exchange and exchange simulators
 Waterblocks serves these Fireblocks-compatible calls, without `/v1`:
 
@@ -211,6 +249,7 @@ npm run dev
 - Transactions page: create + manage transactions and state transitions
 - Vaults page: create vaults, create wallets, view balances + deposit addresses
 - Exchanges page: connect an exchange simulator account, view collateral balances, add and remove collateral, and manage the supported exchanges
+- Contracts page: manage pools, share prices, contracts and yield products, pause a contract, redeem shares, and simulate yield provider faults
 - Workspaces page: create/delete/view workspaces and API keys
 
 ---

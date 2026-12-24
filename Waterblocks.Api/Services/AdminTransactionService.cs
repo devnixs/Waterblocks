@@ -4,6 +4,7 @@ using Waterblocks.Api.Dtos.Admin;
 using Waterblocks.Api.Infrastructure;
 using Waterblocks.Api.Infrastructure.Db;
 using Waterblocks.Api.Models;
+using Waterblocks.Api.Services.SmartContracts;
 using Waterblocks.Api.Utils;
 
 namespace Waterblocks.Api.Services;
@@ -38,6 +39,7 @@ public sealed class AdminTransactionService : AdminServiceBase, IAdminTransactio
     private readonly IAdminTransactionNotifier _transactionNotifier;
     private readonly IAdminTransactionTransitioner _transactionTransitioner;
     private readonly ITransactionStateService _transactionState;
+    private readonly IContractCallTransactionService _contractCalls;
 
     public AdminTransactionService(
         FireblocksDbContext context,
@@ -50,7 +52,8 @@ public sealed class AdminTransactionService : AdminServiceBase, IAdminTransactio
         IAdminTransactionMapper transactionMapper,
         IAdminTransactionNotifier transactionNotifier,
         IAdminTransactionTransitioner transactionTransitioner,
-        ITransactionStateService transactionState)
+        ITransactionStateService transactionState,
+        IContractCallTransactionService contractCalls)
         : base(workspace)
     {
         _context = context;
@@ -63,6 +66,7 @@ public sealed class AdminTransactionService : AdminServiceBase, IAdminTransactio
         _transactionNotifier = transactionNotifier;
         _transactionTransitioner = transactionTransitioner;
         _transactionState = transactionState;
+        _contractCalls = contractCalls;
     }
 
     public async Task<AdminServiceResult<List<AdminTransactionDto>>> GetTransactionsAsync()
@@ -211,6 +215,11 @@ public sealed class AdminTransactionService : AdminServiceBase, IAdminTransactio
         if (!TryGetWorkspaceId<AdminTransactionDto>(out var workspaceId, out var failure))
         {
             return failure;
+        }
+
+        if (request.Operation == Transaction.ContractCallOperation)
+        {
+            return await CreateContractCallAsync(request, workspaceId);
         }
 
         var asset = await _context.Assets.FindAsync(request.AssetId);
@@ -493,6 +502,81 @@ public sealed class AdminTransactionService : AdminServiceBase, IAdminTransactio
         return Success(dto);
     }
 
+    private async Task<AdminServiceResult<AdminTransactionDto>> CreateContractCallAsync(
+        CreateAdminTransactionRequestDto request,
+        string workspaceId)
+    {
+        const string invalidContractCall = "INVALID_CONTRACT_CALL";
+        if (request.TreatAsGrossAmount == true)
+        {
+            return Failure<AdminTransactionDto>(
+                "A CONTRACT_CALL does not support treatAsGrossAmount",
+                invalidContractCall);
+        }
+
+        var completeImmediately = ShouldCompleteImmediately(request.InitialState, request.CompleteImmediately);
+        var initialState = completeImmediately
+            ? TransactionState.CONFIRMING
+            : ResolveInitialState(request.InitialState, TransactionState.SUBMITTED);
+        if (initialState.IsTerminal())
+        {
+            return Failure<AdminTransactionDto>(
+                $"A CONTRACT_CALL cannot start in state {initialState}",
+                "INVALID_INITIAL_STATE");
+        }
+
+        var sourceAddress = request.SourceAddress?.Trim();
+        var addressLookup = await _transactionView.BuildAddressOwnershipLookupAsync(
+            request.AssetId,
+            new[] { sourceAddress ?? string.Empty });
+        var source = _transactionView.ResolveOwnership(addressLookup, request.AssetId, sourceAddress);
+        if (source == null || source.WorkspaceId != workspaceId)
+        {
+            return Failure<AdminTransactionDto>(
+                "A CONTRACT_CALL needs a source address of a vault of this workspace",
+                "SOURCE_ADDRESS_REQUIRED");
+        }
+
+        Transaction transaction;
+        try
+        {
+            transaction = await _contractCalls.CreateAsync(new ContractCallCommand
+            {
+                WorkspaceId = workspaceId,
+                VaultAccountId = source.VaultAccountId,
+                AssetId = request.AssetId,
+                Amount = request.Amount,
+                ContractAddress = request.DestinationAddress?.Trim(),
+                CallData = request.ContractCallData,
+                InitiatedBy = request.InitiatedBy?.Trim(),
+                InitialState = initialState,
+            });
+        }
+        catch (ContractCallReservationException exception)
+        {
+            return Failure<AdminTransactionDto>(exception.Message, exception.Code);
+        }
+        catch (Exception exception) when (exception is ArgumentException or KeyNotFoundException)
+        {
+            return Failure<AdminTransactionDto>(exception.Message, invalidContractCall);
+        }
+
+        if (completeImmediately)
+        {
+            var change = await _transactionState.ChangeAsync(
+                transaction,
+                new TransactionStateRequest(TransactionState.COMPLETED));
+            if (!change.Success)
+            {
+                return Failure<AdminTransactionDto>(change.ErrorMessage!, change.ErrorCode!);
+            }
+
+            transaction = change.Transaction!;
+        }
+
+        return Success(await _transactionNotifier.NotifyUpsertAsync(transaction, workspaceId));
+    }
+
     public Task<AdminServiceResult<TransactionStateDto>> ApproveAsync(string id)
     {
         return TransitionTransactionAsync(id, TransactionState.PENDING_AUTHORIZATION);
@@ -595,7 +679,9 @@ public sealed class AdminTransactionService : AdminServiceBase, IAdminTransactio
             transaction,
             new TransactionStateRequest(
                 TransactionState.FAILED,
-                "DROPPED_BY_BLOCKCHAIN",
+                transaction.IsContractCall
+                    ? ContractCallRules.ExecutionFailedSubStatus
+                    : "DROPPED_BY_BLOCKCHAIN",
                 reason ?? "NETWORK_ERROR"));
         if (!change.Success)
         {

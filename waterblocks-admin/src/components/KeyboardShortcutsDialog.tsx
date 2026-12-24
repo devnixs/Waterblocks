@@ -39,6 +39,7 @@ export function KeyboardShortcutsDialog({ open, onOpenChange }: KeyboardShortcut
               <Shortcut keys={['3']} description="Navigate to Workspaces" />
               <Shortcut keys={['4']} description="Navigate to Assets" />
               <Shortcut keys={['5']} description="Navigate to Exchanges" />
+              <Shortcut keys={['6']} description="Navigate to Contracts" />
               <Shortcut keys={['/']} description="Focus search/filter input" />
               <Shortcut keys={['Esc']} description="Close panel or clear selection" />
               <Shortcut keys={['?']} description="Show this help dialog" />

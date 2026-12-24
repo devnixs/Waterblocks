@@ -40,6 +40,18 @@ export interface AdminTransaction {
   exchangeAccountId?: string;
   exchangeAccountName?: string;
   collateralDirection?: CollateralDirection;
+  operation: string;
+  contractCallData?: string;
+  networkRecords: AdminNetworkRecord[];
+}
+
+/** One asset movement of a completed contract call. */
+export interface AdminNetworkRecord {
+  source: { type: string; id: string; name: string };
+  destination: { type: string; id: string; name: string };
+  assetId: string;
+  netAmount: string;
+  index: number;
 }
 
 export interface AdminTransactionsPage {
@@ -264,6 +276,121 @@ export interface CreateWorkspaceRequest {
 
 export interface AdminGeneratedAddress {
   address: string;
+}
+
+export type ContractAction = 'DEPOSIT' | 'REDEEM';
+export type ContractAmountSource = 'VALUE' | 'ARGUMENT';
+export type ContractAmountUnit = 'ASSET' | 'SHARE';
+
+export interface SmartContractFunction {
+  selector: string;
+  signature?: string;
+  action: ContractAction;
+  amountSource: ContractAmountSource;
+  amountArgumentPath?: string;
+  amountUnit: ContractAmountUnit;
+  receiverArgumentPath?: string;
+  ownerArgumentPath?: string;
+}
+
+export interface SmartContract {
+  id: string;
+  poolId: string;
+  name: string;
+  nativeAssetId: string;
+  address: string;
+  isPaused: boolean;
+  functions: SmartContractFunction[];
+}
+
+/** One pool of the contract catalog that all workspaces share. */
+export interface SmartContractPool {
+  id: string;
+  name: string;
+  underlyingAssetId: string;
+  shareAssetId: string;
+  nativeAssetId: string;
+  sharePrice: string;
+  contracts: SmartContract[];
+}
+
+export interface SaveSmartContractPoolRequest {
+  name: string;
+  sharePrice: string;
+  underlyingAssetId?: string;
+  shareAssetId?: string;
+}
+
+export interface UpdateSmartContractRequest {
+  name: string;
+  isPaused: boolean;
+  functions: SmartContractFunction[];
+}
+
+export interface CreateSmartContractRequest extends UpdateSmartContractRequest {
+  poolId: string;
+  address: string;
+}
+
+export interface RedeemSharesRequest {
+  vaultAccountId: string;
+  functionSelector: string;
+  amount: string;
+  initiatedBy?: string;
+}
+
+export type YieldProviderFaultKind = 'RATE_LIMITED' | 'SERVER_ERROR' | 'SLOW' | 'EMPTY_ACTION' | 'WRONG_CONTRACT';
+
+export interface YieldProviderFault {
+  kind: YieldProviderFaultKind;
+  delaySeconds?: number;
+  /** A fault with no number stays until the tester removes it. */
+  remainingCalls?: number;
+}
+
+export interface YieldProductCallRequest {
+  contractId?: string;
+  stepType: string;
+  calldataTemplate: string;
+  executionContracts?: string[];
+}
+
+export interface YieldProductCall extends YieldProductCallRequest {
+  contractName?: string;
+  contractAddress: string;
+  /** Why the contract catalog cannot run this call. */
+  problem?: string;
+}
+
+export interface SaveYieldProductRequest {
+  network: string;
+  chainId: string;
+  providerId: string;
+  type: string;
+  name: string;
+  description: string;
+  logoUrl?: string;
+  rewardRate: string;
+  tvlUsd?: string;
+  enterEnabled: boolean;
+  exitEnabled: boolean;
+  isListed: boolean;
+  enter: YieldProductCallRequest;
+  exit: YieldProductCallRequest;
+}
+
+export interface CreateYieldProductRequest extends SaveYieldProductRequest {
+  yieldId: string;
+  poolId: string;
+}
+
+/** One product of the yield provider simulator, with the fault of the current workspace. */
+export interface YieldProduct extends CreateYieldProductRequest {
+  poolName: string;
+  sharePrice: string;
+  enter: YieldProductCall;
+  exit: YieldProductCall;
+  fault?: YieldProviderFault;
 }
 
 export type CollateralDirection = 'ADD' | 'REMOVE';

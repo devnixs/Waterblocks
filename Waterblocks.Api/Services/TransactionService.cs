@@ -1,8 +1,10 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Waterblocks.Api.Dtos.Fireblocks;
 using Waterblocks.Api.Infrastructure;
 using Waterblocks.Api.Infrastructure.Db;
 using Waterblocks.Api.Models;
+using Waterblocks.Api.Services.SmartContracts;
 
 namespace Waterblocks.Api.Services;
 
@@ -19,6 +21,7 @@ public sealed class TransactionService : ITransactionService
     private readonly IBalanceService _balanceService;
     private readonly IRealtimeNotifier _realtimeNotifier;
     private readonly ITransactionFactory _transactionFactory;
+    private readonly IContractCallTransactionService _contractCalls;
 
     public TransactionService(
         FireblocksDbContext context,
@@ -26,7 +29,8 @@ public sealed class TransactionService : ITransactionService
         WorkspaceContext workspace,
         IBalanceService balanceService,
         IRealtimeNotifier realtimeNotifier,
-        ITransactionFactory transactionFactory)
+        ITransactionFactory transactionFactory,
+        IContractCallTransactionService contractCalls)
     {
         _context = context;
         _logger = logger;
@@ -34,6 +38,7 @@ public sealed class TransactionService : ITransactionService
         _balanceService = balanceService;
         _realtimeNotifier = realtimeNotifier;
         _transactionFactory = transactionFactory;
+        _contractCalls = contractCalls;
     }
 
     public async Task<CreateTransactionResponseDto> CreateTransactionAsync(CreateTransactionRequestDto request)
@@ -53,6 +58,18 @@ public sealed class TransactionService : ITransactionService
             throw new ArgumentException("AssetId is required");
         }
 
+        if (request.Operation == Transaction.ContractCallOperation)
+        {
+            return await CreateContractCallAsync(request, request.Source, request.AssetId, _workspace.WorkspaceId);
+        }
+
+        if (request.Source.Type == TransferPeerType.CONTRACT ||
+            request.Destination?.Type == TransferPeerType.CONTRACT)
+        {
+            throw new ArgumentException(
+                "CONTRACT peers are not supported in a request. Use a ONE_TIME_ADDRESS destination");
+        }
+
         if (request.Source.Type == TransferPeerType.EXCHANGE_ACCOUNT ||
             request.Destination?.Type == TransferPeerType.EXCHANGE_ACCOUNT)
         {
@@ -61,12 +78,7 @@ public sealed class TransactionService : ITransactionService
         }
 
         var vaultAccountId = request.Source.Id;
-        var vaultAccount = await _context.VaultAccounts
-            .FirstOrDefaultAsync(v => v.Id == vaultAccountId && v.WorkspaceId == _workspace.WorkspaceId);
-        if (vaultAccount == null)
-        {
-            throw new KeyNotFoundException($"Vault account {vaultAccountId} not found");
-        }
+        await RequireVaultAsync(vaultAccountId, _workspace.WorkspaceId);
 
         var asset = await _transactionFactory.RequireAssetAsync(request.AssetId);
         var requestedAmount = _transactionFactory.ParseRequestedAmount(request.Amount);
@@ -191,6 +203,71 @@ public sealed class TransactionService : ITransactionService
             Id = TransactionCompositeId.Build(_workspace.WorkspaceId, transaction.Id),
             Status = transaction.State.ToString(),
         };
+    }
+
+    private async Task<CreateTransactionResponseDto> CreateContractCallAsync(
+        CreateTransactionRequestDto request,
+        SourceDto source,
+        string assetId,
+        string workspaceId)
+    {
+        if (source.Type != TransferPeerType.VAULT_ACCOUNT)
+        {
+            throw new ArgumentException("A CONTRACT_CALL needs a source of type VAULT_ACCOUNT");
+        }
+
+        if (request.Destination?.Type != TransferPeerType.ONE_TIME_ADDRESS)
+        {
+            throw new ArgumentException(
+                "A CONTRACT_CALL needs a destination of type ONE_TIME_ADDRESS with the contract address");
+        }
+
+        if (request.TreatAsGrossAmount == true)
+        {
+            throw new ArgumentException("A CONTRACT_CALL does not support treatAsGrossAmount");
+        }
+
+        await RequireVaultAsync(source.Id, workspaceId);
+        var transaction = await _contractCalls.CreateAsync(new ContractCallCommand
+        {
+            WorkspaceId = workspaceId,
+            VaultAccountId = source.Id,
+            AssetId = assetId,
+            Amount = request.Amount,
+            ContractAddress = request.Destination.OneTimeAddress?.Address,
+            CallData = ReadContractCallData(request.ExtraParameters),
+            Note = request.Note,
+            ExternalTxId = request.ExternalTxId,
+            CustomerRefId = request.CustomerRefId,
+            InitiatedBy = _workspace.ApiKey,
+        });
+
+        await _realtimeNotifier.NotifyTransactionCreatedAsync(workspaceId);
+
+        return new CreateTransactionResponseDto
+        {
+            Id = TransactionCompositeId.Build(workspaceId, transaction.Id),
+            Status = transaction.State.ToString(),
+        };
+    }
+
+    private static string? ReadContractCallData(object? extraParameters)
+    {
+        return extraParameters is JsonElement { ValueKind: JsonValueKind.Object } parameters &&
+            parameters.TryGetProperty("contractCallData", out var callData) &&
+            callData.ValueKind == JsonValueKind.String
+                ? callData.GetString()
+                : null;
+    }
+
+    private async Task RequireVaultAsync(string vaultAccountId, string workspaceId)
+    {
+        var exists = await _context.VaultAccounts
+            .AnyAsync(v => v.Id == vaultAccountId && v.WorkspaceId == workspaceId);
+        if (!exists)
+        {
+            throw new KeyNotFoundException($"Vault account {vaultAccountId} not found");
+        }
     }
 
     private static bool ValidateAddressFormat(string assetId, string address)
