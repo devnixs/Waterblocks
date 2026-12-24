@@ -55,16 +55,28 @@ public abstract class YieldProviderTestBase : SmartContractTestBase
         return document.RootElement.Clone();
     }
 
+    protected static string? Value(JsonElement unsigned)
+    {
+        return unsigned.TryGetProperty("value", out var value) ? value.GetString() : null;
+    }
+
+    protected static List<string?> StepStatuses(JsonElement action)
+    {
+        return Steps(action).Select(step => step.GetProperty("status").GetString()).ToList();
+    }
+
     /// <summary>
-    /// Sends each step in order to POST /transactions and completes it. Only the value changes, from wei to ETH.
+    /// Sends each step that is not SKIPPED in order to POST /transactions and completes it. Only the value changes, from
+    /// hexadecimal wei to ETH.
     /// </summary>
     protected async Task<List<JsonElement>> RunStepsAsync(Vault vault, JsonElement action)
     {
         var results = new List<JsonElement>();
-        foreach (var step in Steps(action))
+        foreach (var step in Steps(action).Where(step => step.GetProperty("status").GetString() != "SKIPPED"))
         {
             var unsigned = Unsigned(step);
-            var wei = BigInteger.Parse(unsigned.GetProperty("value").GetString()!, CultureInfo.InvariantCulture);
+            var wei = BigInteger.Parse(
+                "0" + (Value(unsigned) ?? "0x0")[2..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
             var callData = unsigned.GetProperty("data").GetString()!;
             var result = await RunCompletedCallAsync(
                 vault,

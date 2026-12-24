@@ -27,6 +27,8 @@ public interface IYieldActionService
 
 public sealed class YieldActionService : IYieldActionService
 {
+    private const string WaitingStatus = "WAITING_FOR_SIGNATURE";
+    private const string SkippedStatus = "SKIPPED";
     private const string NativeToken = "0x";
     private const int RateLimitRetrySeconds = 1;
 
@@ -70,7 +72,7 @@ public sealed class YieldActionService : IYieldActionService
 
     private sealed record Quantities(BigInteger Assets, BigInteger Shares);
 
-    private sealed record StepDraft(string Type, string Title, string To, string Data, BigInteger Value);
+    private sealed record StepDraft(string Type, string Title, string To, string Data, BigInteger Value, bool IsSkipped = false);
 
     public async Task<YieldProviderActionDto> CreateAsync(
         string workspaceId,
@@ -124,9 +126,12 @@ public sealed class YieldActionService : IYieldActionService
         var debit = binding.GetDebit(callData, value, SharePriceConverter.ForPool(product.Pool));
 
         var steps = new List<StepDraft>();
-        if (await NeedsApprovalAsync(binding, vaultId, debit))
+        if (binding.RequiresAllowance)
         {
-            steps.Add(MakeApproval(product, binding, debit));
+            steps.Add(MakeApproval(product, binding, debit) with
+            {
+                IsSkipped = await HasAllowanceAsync(binding, vaultId, debit),
+            });
         }
 
         var mainStepType = YieldProviderMapper.GetCall(product, intent).StepType;
@@ -139,7 +144,7 @@ public sealed class YieldActionService : IYieldActionService
 
         if (!skipPrechecks)
         {
-            await CheckVaultAsync(product, binding, vaultId, request.Address!, debit, value, gasFeeAsset, steps.Count);
+            await CheckVaultAsync(product, binding, vaultId, request.Address!, debit, value, gasFeeAsset, steps.Count(step => !step.IsSkipped));
         }
 
         if (fault?.Kind == YieldProviderFaultKind.WRONG_CONTRACT)
@@ -170,6 +175,16 @@ public sealed class YieldActionService : IYieldActionService
         if (intent == YieldIntent.Enter && arguments.UseMaxAmount == true)
         {
             throw YieldProviderException.Validation("arguments.useMaxAmount is only for an exit");
+        }
+
+        if (arguments.ShareAmount != null && intent == YieldIntent.Enter)
+        {
+            throw YieldProviderException.Validation("arguments.shareAmount is only for an exit");
+        }
+
+        if (arguments.ShareAmount != null && arguments.Amount != null && arguments.UseMaxAmount != true)
+        {
+            throw YieldProviderException.Validation("arguments.shareAmount and arguments.amount cannot be used together");
         }
 
         if (arguments.InputToken == null)
@@ -222,29 +237,47 @@ public sealed class YieldActionService : IYieldActionService
             return new Quantities(maximumAssets, maximum);
         }
 
-        var assets = RequireAmount(product, arguments);
-        var shares = converter.ToShares(assets, UnitRounding.Up);
-        if (shareBalance == null || shares <= shareBalance)
+        Quantities quantities;
+        if (arguments.ShareAmount != null)
         {
-            return new Quantities(assets, shares);
+            var requested = RequireUnits(arguments.ShareAmount, product.Pool.ShareAsset, "arguments.shareAmount");
+            quantities = new Quantities(converter.ToAssets(requested, UnitRounding.Down), requested);
+            if (quantities.Assets.IsZero)
+            {
+                throw YieldProviderException.Validation("arguments.shareAmount is too small: it gives no amount");
+            }
+        }
+        else
+        {
+            var assets = RequireAmount(product, arguments);
+            quantities = new Quantities(assets, converter.ToShares(assets, UnitRounding.Up));
+        }
+
+        if (shareBalance == null || quantities.Shares <= shareBalance)
+        {
+            return quantities;
         }
 
         return skipPrechecks
-            ? new Quantities(assets, shareBalance.Value)
-            : throw InsufficientBalance(product, product.Pool.ShareAsset, shares, shareBalance.Value);
+            ? quantities with { Shares = shareBalance.Value }
+            : throw InsufficientBalance(product, product.Pool.ShareAsset, quantities.Shares, shareBalance.Value);
     }
 
     private static BigInteger RequireAmount(YieldProduct product, YieldProviderActionArgumentsDto arguments)
     {
-        var decimals = product.Pool.UnderlyingAsset.Decimals;
-        if (!BaseUnits.TryParse(arguments.Amount, decimals, "arguments.amount", out var amount, out var error))
+        return RequireUnits(arguments.Amount, product.Pool.UnderlyingAsset, "arguments.amount");
+    }
+
+    private static BigInteger RequireUnits(string? text, Asset asset, string fieldName)
+    {
+        if (!BaseUnits.TryParse(text, asset.Decimals, fieldName, out var amount, out var error))
         {
             throw YieldProviderException.Validation(error!);
         }
 
         return amount > 0
-            ? BaseUnits.FromDecimal(amount, decimals)
-            : throw YieldProviderException.Validation("arguments.amount must be above 0");
+            ? BaseUnits.FromDecimal(amount, asset.Decimals)
+            : throw YieldProviderException.Validation($"{fieldName} must be above 0");
     }
 
     /// <summary>
@@ -255,17 +288,10 @@ public sealed class YieldActionService : IYieldActionService
         return BigInteger.Max(quantity * 995 / 1000, BigInteger.One);
     }
 
-    private async Task<bool> NeedsApprovalAsync(YieldProductCallBinding binding, string? vaultId, BigInteger debit)
+    private async Task<bool> HasAllowanceAsync(YieldProductCallBinding binding, string? vaultId, BigInteger debit)
     {
-        if (!binding.RequiresAllowance)
-        {
-            return false;
-        }
-
-        var allowance = vaultId == null
-            ? BigInteger.Zero
-            : await _allowances.GetAsync(vaultId, binding.DebitedAsset.AssetId, binding.Contract.Address);
-        return allowance < debit;
+        return vaultId != null &&
+            await _allowances.GetAsync(vaultId, binding.DebitedAsset.AssetId, binding.Contract.Address) >= debit;
     }
 
     private static StepDraft MakeApproval(YieldProduct product, YieldProductCallBinding binding, BigInteger debit)
@@ -351,6 +377,13 @@ public sealed class YieldActionService : IYieldActionService
             },
             StepJson);
         var amount = BaseUnits.Format(assets, product.Pool.UnderlyingAsset.Decimals);
+        var arguments = request.Arguments!;
+        var usesMaximum = arguments.UseMaxAmount == true;
+        var shareAmount = usesMaximum || arguments.ShareAmount == null
+            ? null
+            : BaseUnits.Format(
+                RequireUnits(arguments.ShareAmount, product.Pool.ShareAsset, "arguments.shareAmount"),
+                product.Pool.ShareAsset.Decimals);
 
         return new YieldProviderActionDto
         {
@@ -363,10 +396,11 @@ public sealed class YieldActionService : IYieldActionService
             AmountRaw = assets.ToString(CultureInfo.InvariantCulture),
             RawArguments = new YieldProviderActionArgumentsDto
             {
-                Amount = request.Arguments!.UseMaxAmount == true ? null : amount,
-                InputToken = request.Arguments.InputToken,
-                UseMaxAmount = request.Arguments.UseMaxAmount,
-                SkipPrechecks = request.Arguments.SkipPrechecks,
+                Amount = usesMaximum || shareAmount != null ? null : amount,
+                ShareAmount = shareAmount,
+                InputToken = arguments.InputToken,
+                UseMaxAmount = arguments.UseMaxAmount,
+                SkipPrechecks = arguments.SkipPrechecks,
             },
             CreatedAt = createdAt,
             Transactions = steps.Select((step, index) => new YieldProviderTransactionDto
@@ -374,6 +408,7 @@ public sealed class YieldActionService : IYieldActionService
                 Id = Guid.NewGuid().ToString(),
                 Title = step.Title,
                 Network = product.Network,
+                Status = step.IsSkipped ? SkippedStatus : WaitingStatus,
                 Type = step.Type,
                 CreatedAt = createdAt,
                 StepIndex = index,
@@ -384,7 +419,7 @@ public sealed class YieldActionService : IYieldActionService
                         From = request.Address!,
                         To = YieldProviderMapper.FormatAddress(step.To),
                         Data = step.Data,
-                        Value = step.Value.ToString(CultureInfo.InvariantCulture),
+                        Value = step.Value.IsZero ? null : ToHex(step.Value),
                         Nonce = nonce,
                         GasLimit = ToHex(GasLimit),
                         MaxFeePerGas = ToHex(maxFeePerGas),

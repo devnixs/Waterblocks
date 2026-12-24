@@ -80,7 +80,7 @@ Files touched:
 - `e2e/tests/smart-contracts.spec.ts`
 
 Work summary (STORY-028):
-- Added `YieldProviderTests` and `YieldProductAdminTests`. The tests send the returned steps to `POST /transactions` and change only `value`, from wei to ETH.
+- Added `YieldProviderTests` and `YieldProductAdminTests`. The tests send the returned steps to `POST /transactions` and change only `value`, from hexadecimal wei to ETH. They do not send a `SKIPPED` step.
 - The expected calldata in `YieldProviderTests` was made separately from the application code, and `@yieldxyz/shield` 1.2.5 accepted it. It also accepted the live steps, and refused a wrong receiver and the `WRONG_CONTRACT` fault. The repository does not install this package.
 - `e2e/tests/smart-contracts.spec.ts` closes a product, sets a fault and adds a product. It restores the seeded product.
 

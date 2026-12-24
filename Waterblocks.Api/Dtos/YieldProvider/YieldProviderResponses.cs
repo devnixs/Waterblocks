@@ -200,9 +200,9 @@ public class YieldProviderUnsignedTransactionDto
     public string Data { get; set; } = string.Empty;
 
     /// <summary>
-    /// Wei as a decimal number.
+    /// The wei as a hexadecimal string. It is null, and thus not in the JSON, when the step sends no native asset.
     /// </summary>
-    public string Value { get; set; } = "0";
+    public string? Value { get; set; }
 
     public int Nonce { get; set; }
 

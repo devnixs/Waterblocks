@@ -14,7 +14,7 @@ namespace Waterblocks.IntegrationTests;
 /// </summary>
 public class YieldProviderTests : YieldProviderTestBase
 {
-    public sealed record ExpectedStep(string To, string Value, string Data);
+    public sealed record ExpectedStep(string To, string? Value, string Data);
 
     // TEST-038: the contract of the provider API
 
@@ -318,9 +318,8 @@ public class YieldProviderTests : YieldProviderTestBase
             gas.RootElement.GetProperty("amount").GetString().Should().Be("0.002", "Waterblocks charges this fee");
             var unsigned = Unsigned(step);
             unsigned.EnumerateObject().Select(item => item.Name).Should().BeEquivalentTo(
-                "from", "to", "data", "value", "nonce", "gasLimit", "maxFeePerGas", "maxPriorityFeePerGas", "chainId", "type");
+                "from", "to", "data", "nonce", "gasLimit", "maxFeePerGas", "maxPriorityFeePerGas", "chainId", "type");
             unsigned.GetProperty("from").GetString().Should().Be(vault.Address);
-            unsigned.GetProperty("value").GetString().Should().Be("0");
             unsigned.GetProperty("nonce").GetInt32().Should().Be(0);
             unsigned.GetProperty("chainId").GetInt32().Should().Be(1);
             unsigned.GetProperty("type").GetInt32().Should().Be(2);
@@ -388,7 +387,7 @@ public class YieldProviderTests : YieldProviderTestBase
 
         var enter = await CreateActionAsync(EnterUrl, EthYield, vault.Address, new { amount = "1.5", inputToken = "0x" });
         StepTypes(enter).Should().Equal("STAKE");
-        Unsigned(Steps(enter)[0]).GetProperty("value").GetString().Should().Be("1500000000000000000");
+        Value(Unsigned(Steps(enter)[0])).Should().Be("0x14d1120d7b160000");
         await RunStepsAsync(vault, enter);
         (await BalanceAsync(vault, "ETH")).Should().Be(1.5m - EthFee);
         (await BalanceAsync(vault, EthShare)).Should().Be(1.280555070704795077m);
@@ -408,7 +407,7 @@ public class YieldProviderTests : YieldProviderTestBase
     }
 
     [Fact]
-    public async Task Sufficient_Allowance_Needs_No_Approval_Step()
+    public async Task Sufficient_Allowance_Gives_A_Skipped_Approval_Step()
     {
         var vault = await CreateVaultAsync(1m, ("USDC", 1000m));
         await RunCompletedCallAsync(vault, UsdcToken, ApproveData(UsdcVault, 100_000_000));
@@ -416,11 +415,59 @@ public class YieldProviderTests : YieldProviderTestBase
         var enter = await CreateActionAsync(EnterUrl, UsdcYield, vault.Address, Amount("100"));
         var larger = await CreateActionAsync(EnterUrl, UsdcYield, vault.Address, Amount("100.000001"));
 
-        StepTypes(enter).Should().Equal("SUPPLY");
+        StepTypes(enter).Should().Equal("APPROVAL", "SUPPLY");
+        StepStatuses(enter).Should().Equal("SKIPPED", "WAITING_FOR_SIGNATURE");
+        Steps(enter).Select(step => step.GetProperty("stepIndex").GetInt32()).Should().Equal(0, 1);
+        Unsigned(Steps(enter)[0]).GetProperty("data").GetString().Should().Be(ApproveData(UsdcVault, 100_000_000));
         StepTypes(larger).Should().Equal("APPROVAL", "SUPPLY");
+        StepStatuses(larger).Should().Equal("WAITING_FOR_SIGNATURE", "WAITING_FOR_SIGNATURE");
         Unsigned(Steps(larger)[0]).GetProperty("data").GetString().Should().Be(ApproveData(UsdcVault, 100_000_001));
         await RunStepsAsync(vault, enter);
         (await BalanceAsync(vault, "USDC")).Should().Be(900m);
+    }
+
+    [Fact]
+    public async Task Skipped_Approval_Needs_No_Network_Fee()
+    {
+        // The vault can pay the fee of the approval below and of one more step, but not of two more steps.
+        var vault = await CreateVaultAsync(2 * EthFee, ("USDC", 100m));
+        await RunCompletedCallAsync(vault, UsdcToken, ApproveData(UsdcVault, 50_000_000));
+
+        await RunStepsAsync(vault, await CreateActionAsync(EnterUrl, UsdcYield, vault.Address, Amount("50")));
+
+        (await BalanceAsync(vault, "USDC")).Should().Be(50m);
+        (await BalanceAsync(vault, "ETH")).Should().Be(0m);
+    }
+
+    [Fact]
+    public async Task Exit_By_Share_Amount_Takes_These_Shares()
+    {
+        var vault = await CreateVaultAsync(1m, (UsdcShare, 10m), (EthShare, 1m));
+
+        // 4 shares at 1.031307 are 4.125228 USDC.
+        var exit = await CreateActionAsync(ExitUrl, UsdcYield, vault.Address, new { shareAmount = "4.0" });
+        exit.GetProperty("amount").GetString().Should().Be("4.125228");
+        exit.GetProperty("rawArguments").GetProperty("shareAmount").GetString().Should().Be("4");
+        exit.GetProperty("rawArguments").TryGetProperty("amount", out _).Should().BeFalse();
+        await RunStepsAsync(vault, exit);
+        (await BalanceAsync(vault, "USDC")).Should().Be(4.125228m);
+        (await BalanceAsync(vault, UsdcShare)).Should().Be(6m);
+
+        var swap = await CreateActionAsync(ExitUrl, EthYield, vault.Address, new { shareAmount = "0.5" });
+        Unsigned(Steps(swap)[0]).GetProperty("data").GetString().Should().Be(ApproveData(EthAggregator, OneShare / 2));
+        await RunStepsAsync(vault, swap);
+        (await BalanceAsync(vault, EthShare)).Should().Be(0.5m);
+
+        await AssertProviderErrorAsync(
+            await PostActionAsync(ExitUrl, UsdcYield, vault.Address, new { shareAmount = "6.000000000000000001" }),
+            HttpStatusCode.BadRequest,
+            "Insufficient balance");
+        var limited = await CreateActionAsync(
+            ExitUrl, EthYield, vault.Address, new { shareAmount = "50", skipPrechecks = true });
+        Unsigned(Steps(limited)[0]).GetProperty("data").GetString().Should().Be(ApproveData(EthAggregator, OneShare / 2));
+        var full = await CreateActionAsync(
+            ExitUrl, EthYield, vault.Address, new { useMaxAmount = true, shareAmount = "0.1" });
+        Unsigned(Steps(full)[0]).GetProperty("data").GetString().Should().Be(ApproveData(EthAggregator, OneShare / 2));
     }
 
     [Fact]
@@ -443,11 +490,11 @@ public class YieldProviderTests : YieldProviderTestBase
         {
             UsdcYield, "enter", "1000.5",
             [
-                new ExpectedStep("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", "0",
+                new ExpectedStep("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", null,
                     "0x095ea7b3" +
                     "000000000000000000000000beef088055857739c12cd3765f20b7679def0f51" +
                     "000000000000000000000000000000000000000000000000000000003ba26b20"),
-                new ExpectedStep("0xbeef088055857739C12CD3765F20b7679Def0f51", "0",
+                new ExpectedStep("0xbeef088055857739C12CD3765F20b7679Def0f51", null,
                     "0x6e553f65" +
                     "000000000000000000000000000000000000000000000000000000003ba26b20" +
                     "0000000000000000000000005aaeb6053f3e94c9b9a09f33669435e7ef1beaed")
@@ -456,7 +503,7 @@ public class YieldProviderTests : YieldProviderTestBase
         {
             UsdcYield, "exit", "250.25",
             [
-                new ExpectedStep("0xbeef088055857739C12CD3765F20b7679Def0f51", "0",
+                new ExpectedStep("0xbeef088055857739C12CD3765F20b7679Def0f51", null,
                     "0xb460af94" +
                     "000000000000000000000000000000000000000000000000000000000eea8310" +
                     "0000000000000000000000005aaeb6053f3e94c9b9a09f33669435e7ef1beaed" +
@@ -466,11 +513,11 @@ public class YieldProviderTests : YieldProviderTestBase
         {
             UsdtYield, "enter", "1000.5",
             [
-                new ExpectedStep("0xdAC17F958D2ee523a2206206994597C13D831ec7", "0",
+                new ExpectedStep("0xdAC17F958D2ee523a2206206994597C13D831ec7", null,
                     "0x095ea7b3" +
                     "000000000000000000000000beef003c68896c7d2c3c60d363e8d71a49ab2bf9" +
                     "000000000000000000000000000000000000000000000000000000003ba26b20"),
-                new ExpectedStep("0xbeef003C68896c7D2c3c60d363e8d71a49Ab2bf9", "0",
+                new ExpectedStep("0xbeef003C68896c7D2c3c60d363e8d71a49Ab2bf9", null,
                     "0x6e553f65" +
                     "000000000000000000000000000000000000000000000000000000003ba26b20" +
                     "0000000000000000000000005aaeb6053f3e94c9b9a09f33669435e7ef1beaed")
@@ -479,7 +526,7 @@ public class YieldProviderTests : YieldProviderTestBase
         {
             UsdtYield, "exit", "250.25",
             [
-                new ExpectedStep("0xbeef003C68896c7D2c3c60d363e8d71a49Ab2bf9", "0",
+                new ExpectedStep("0xbeef003C68896c7D2c3c60d363e8d71a49Ab2bf9", null,
                     "0xb460af94" +
                     "000000000000000000000000000000000000000000000000000000000eea8310" +
                     "0000000000000000000000005aaeb6053f3e94c9b9a09f33669435e7ef1beaed" +
@@ -489,7 +536,7 @@ public class YieldProviderTests : YieldProviderTestBase
         {
             EthYield, "enter", "1.5",
             [
-                new ExpectedStep("0x16D5A408e807db8eF7c578279BEeEe6b228f1c1C", "1500000000000000000",
+                new ExpectedStep("0x16D5A408e807db8eF7c578279BEeEe6b228f1c1C", "0x14d1120d7b160000",
                     "0x55362f4d" +
                     "0000000000000000000000000000000000000000000000000000000000000000" +
                     "0000000000000000000000000000000000000000000000000000000000002710" +
@@ -500,11 +547,11 @@ public class YieldProviderTests : YieldProviderTestBase
         {
             EthYield, "exit", "0.75",
             [
-                new ExpectedStep("0xae78736Cd615f374D3085123A210448E74Fc6393", "0",
+                new ExpectedStep("0xae78736Cd615f374D3085123A210448E74Fc6393", null,
                     "0x095ea7b3" +
                     "0000000000000000000000001231deb6f5749ef6ce6943a275a1d3e7486f4eae" +
                     "00000000000000000000000000000000000000000000000008e2b906ac579ee3"),
-                new ExpectedStep("0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE", "0",
+                new ExpectedStep("0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE", null,
                     "0x733214a3" +
                     "0000000000000000000000000000000000000000000000000000000000000000" +
                     "00000000000000000000000000000000000000000000000000000000000000c0" +
@@ -538,7 +585,7 @@ public class YieldProviderTests : YieldProviderTestBase
         Steps(action).Select(Unsigned)
             .Select(step => new ExpectedStep(
                 step.GetProperty("to").GetString()!,
-                step.GetProperty("value").GetString()!,
+                Value(step),
                 step.GetProperty("data").GetString()!))
             .Should().Equal(expected);
     }
@@ -631,6 +678,11 @@ public class YieldProviderTests : YieldProviderTestBase
         { ExitUrl, Body(UsdtYield, """{"amount":"1.0000001"}"""), "arguments.amount" },
         { EnterUrl, Body(EthYield, """{"amount":"0.000000000000000001"}"""), "arguments.amount" },
         { EnterUrl, Body(UsdcYield, """{"amount":"1","useMaxAmount":true}"""), "arguments.useMaxAmount" },
+        { EnterUrl, Body(UsdcYield, """{"shareAmount":"1"}"""), "arguments.shareAmount" },
+        { ExitUrl, Body(UsdcYield, """{"amount":"1","shareAmount":"1"}"""), "arguments.shareAmount" },
+        { ExitUrl, Body(UsdcYield, """{"shareAmount":"0"}"""), "arguments.shareAmount" },
+        { ExitUrl, Body(UsdcYield, """{"shareAmount":"1.0000000000000000001"}"""), "arguments.shareAmount" },
+        { ExitUrl, Body(UsdcYield, """{"shareAmount":"0.000000000000000001"}"""), "arguments.shareAmount" },
         { EnterUrl, Body(UsdcYield, """{"amount":"1","skipPrechecks":"yes"}"""), "arguments.skipPrechecks" },
         { EnterUrl, Body(UsdcYield, """{"amount":"1","inputToken":"0x"}"""), "arguments.inputToken" },
         { EnterUrl, Body(EthYield, $$"""{"amount":"1","inputToken":"{{UsdcToken}}"}"""), "arguments.inputToken" },

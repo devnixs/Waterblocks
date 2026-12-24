@@ -160,7 +160,7 @@ Waterblocks also simulates the part of the Yield.xyz API that a yield service ne
 - **Base URL**: `<Waterblocks URL>/yield-provider/`. It must end with `/`, and the service must use relative paths such as `v1/yields`. A path that starts with `/` removes the prefix in some HTTP clients, for example the .NET `HttpClient`.
 - **API key**: the API key of the workspace, in the `X-API-Key` header.
 
-`POST /yield-provider/v1/actions/enter` and `/exit` return the steps. Send each step in order to `POST /transactions`: `to` is the contract address, `data` is `contractCallData`, and `value` is in wei, so convert it to ETH for `amount`.
+`POST /yield-provider/v1/actions/enter` and `/exit` return the steps. Send each step in order to `POST /transactions`: `to` is the contract address, `data` is `contractCallData`, and `value` is in wei as a hexadecimal string, so convert it to ETH for `amount`. A step with no `value` sends no ETH, so `amount` is `0`. Do not send a step with `status` `SKIPPED`: it is an approval that the current allowance already covers.
 
 The **Yield products** section of the Contracts page, or `/admin/yield-products`, manages the products. A tester can close a direction, hide a product, change the reward rate and add a product. `Set fault`, or `PUT /admin/yield-products/{yieldId}/fault`, simulates a provider problem for the enter and exit calls of one workspace: `RATE_LIMITED`, `SERVER_ERROR`, `SLOW`, `EMPTY_ACTION` or `WRONG_CONTRACT`, for a number of calls or until you remove it. At startup, Waterblocks adds the missing products of `Waterblocks.Api/all_yield_products.json`.
 

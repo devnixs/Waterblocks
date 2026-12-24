@@ -41,6 +41,7 @@ status: IN_PROGRESS
   - the action `type`
   - the format of `value` and of the gas fields
   - the message of a call with a balance that is too low
+- [X] The public documentation settles two of these points: `value` is hexadecimal and only in a step that sends the native asset, and the gas fields are hexadecimal ([EVM signing](https://docs.yield.xyz/guides/transaction-signing/evm)). The action types are `STAKE` and `UNSTAKE`. It suggests `redeem` for a vault exit, but does not prove it. A real response must still confirm all the points.
 - [ ] When a real response is different, change the seed or the spec item first, and then the code.
 - [X] `@yieldxyz/shield` 1.2.5 accepted the calldata of the four templates of `DATA-030` and the approvals, and refused a wrong receiver. Do this check again when the yield service uses a new version of Shield. A new product must also be in the Shield registry, otherwise the yield service refuses it.
 - [X] A client must use a base URL that ends with `/`, and relative paths. A path that starts with `/` removes the prefix in some HTTP clients, for example the .NET `HttpClient`.

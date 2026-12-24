@@ -53,6 +53,7 @@ public class CreateYieldProviderActionDto
 public class YieldProviderActionArgumentsDto
 {
     public string? Amount { get; set; }
+    public string? ShareAmount { get; set; }
     public string? InputToken { get; set; }
     public bool? UseMaxAmount { get; set; }
     public bool? SkipPrechecks { get; set; }
